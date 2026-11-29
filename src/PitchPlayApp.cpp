@@ -69,6 +69,7 @@
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad-gui/components/file_explorer.h"
 
 #include "lvgl.h"
 
@@ -139,7 +140,7 @@ constexpr size_t kZoneColors = sizeof(kZoneRgb) / sizeof(kZoneRgb[0]);
 
 enum class Wait : uint8_t { None, Load, Save };
 enum class Listing : uint8_t { None, Library, Takes };
-enum class Overlay : uint8_t { None, Edit, Browse, Name, Scale, Chord, Sample };
+enum class Overlay : uint8_t { None, Edit, Name, Scale, Chord, Sample };
 enum class EntryKind : uint8_t { Instrument, Group, Sample, Card };
 
 struct Entry {
@@ -235,10 +236,6 @@ constexpr uint32_t kZoomFrames = 12000;
 
 Overlay s_ov = Overlay::None;
 bool    s_browseForZone = false;       // the card's WAV becomes a zone, not an instrument
-std::string          s_browseDir;      // "" = the recordings
-crosspad::CardFolder s_folder;
-bool     s_folderPending = false;
-uint32_t s_page = 0;
 int      s_zoneSel = 0;
 
 std::atomic<bool>     s_playable{false};
@@ -895,7 +892,7 @@ std::string wave_file()
 void request_wave()
 {
     auto* st = tools();
-    if (!st || s_wavePending || s_folderPending || s_listing != Listing::None) return;
+    if (!st || s_wavePending || s_listing != Listing::None) return;
     const std::string f = wave_file();
     if (f.empty() || (f == s_wave.file && s_viewA == s_waveHasA && s_viewB == s_waveHasB)) return;
     if (!st->requestOverview(f, s_viewA, s_viewB, 150)) return;
@@ -1170,91 +1167,45 @@ lv_obj_t* scroll_column(lv_obj_t* parent)
 
 // ── the card ───────────────────────────────────────────────────────────────
 
-void browse(const std::string& dir)
-{
-    auto* st = tools();
-    if (!st) return;
-    if (st->requestFolder(dir)) {
-        s_folderPending = true;
-        show_info("Reading the card ...");
-    } else {
-        show_info("The card is busy -- try again.");
-    }
-}
+/* A WAV off the card, in crosspad-gui's file explorer -- the one every app
+ * picks a file with: on the recordings (ISampleToolsPlatform: where takes
+ * go), then the folder it was left in (rememberAs). Its paths are the card's
+ * own ("/crosspad/..."), which is what an instrument names its samples by. */
 
-void open_edit();
+void show_zones();
 
-void browse_entry_cb(lv_event_t* e)
+void picked_cb(lv_event_t* e)
 {
-    const size_t i = (size_t)(intptr_t)lv_event_get_user_data(e);
-    if (i == SIZE_MAX - 1) { s_page += kPageRows; open_browser(s_browseForZone); return; }
-    if (i >= s_folder.size()) return;
-    const std::string full = s_folder.path + "/" + s_folder.name(i);
-    if (s_folder.isFolder(i)) { browse(full); return; }
-    const std::string path = logical(full);
+    lv_obj_delete_async(lv_obj_get_parent(static_cast<lv_obj_t*>(lv_event_get_target(e))));
+    const crosspad_gui::FileItem f = GetCurrentFile();
+    if (f.path.empty() || f.isFolder) return;      // Close: nothing picked
     if (!s_browseForZone) {
-        close_overlay();
-        open_sample(path);
+        open_sample(f.path);
         return;
     }
+    /* EDIT is still open under the explorer, and gets the encoder back when
+     * the explorer goes: the new zone goes into its list in place. */
     if (s_spec.instrument.zones.size() >= crosspad::kInstrumentMaxZones) {
         show_info("An instrument has room for 24 zones.");
-    } else {
-        crosspad::InstrumentZoneSpec z;
-        z.sample = path;
-        s_spec.instrument.zones.push_back(z);
-        s_zoneSel = (int)s_spec.instrument.zones.size() - 1;
-        s_dirty = true;
-        show_name();
+        return;
     }
-    open_edit();
+    crosspad::InstrumentZoneSpec z;
+    z.sample = f.path;
+    s_spec.instrument.zones.push_back(z);
+    s_zoneSel = (int)s_spec.instrument.zones.size() - 1;
+    s_dirty = true;
+    show_name();
+    show_zones();
 }
 
-void browse_up_cb(lv_event_t*)
-{
-    browse(s_folder.path.substr(0, s_folder.path.find_last_of('/')));
-}
-
-/// The listing in s_folder, a page of it, or a request for one.
 void open_browser(bool forZone)
 {
     s_browseForZone = forZone;
-    auto* st = tools();
-    if (!st) return;
-    /* The folder last listed, at once; the first time, the recordings, once
-     * the card has answered (take_tools() comes back here). */
-    if (s_folder.path.empty()) {
-        if (!s_folderPending) browse(s_browseDir);
-        return;
-    }
-    open_overlay(Overlay::Browse);
-    const std::string root = st->cardRoot();
-    const bool atRoot = s_folder.path.size() <= root.size();
-    const std::string where = atRoot ? std::string("/") : s_folder.path.substr(root.size());
-    overlay_header((std::string(forZone ? "Add a zone: " : "A sample: ") + where).c_str());
-    lv_obj_t* list = scroll_column(s_overlay);
-    if (!atRoot) list_item(list, LV_SYMBOL_UP " ..", browse_up_cb, nullptr);
-    const size_t end = std::min<size_t>(s_folder.size(), (size_t)s_page + kPageRows);
-    for (size_t i = s_page; i < end; ++i) {
-        const std::string label = std::string(s_folder.isFolder(i) ? LV_SYMBOL_DIRECTORY " " : LV_SYMBOL_AUDIO " ") +
-                                  s_folder.name(i);
-        list_item(list, label.c_str(), browse_entry_cb, (void*)(intptr_t)i);
-    }
-    if (end < s_folder.size()) {
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), LV_SYMBOL_DOWN " %u more", (unsigned)(s_folder.size() - end));
-        list_item(list, buf, browse_entry_cb, (void*)(intptr_t)(SIZE_MAX - 1));
-    }
-    if (!s_folder.size()) {
-        lv_obj_t* l = lv_label_create(list);
-        lv_obj_set_style_text_color(l, kDim, 0);
-        lv_label_set_text(l, "No folders or WAVs here.");
-    }
+    lv_CreateFileExplorer(s_root, FILTER_AUDIO, "/crosspad/recordings", picked_cb, nullptr, "pitchplay");
 }
 
 // ── EDIT ───────────────────────────────────────────────────────────────────
 
-void show_zones();
 void show_loop();          // the loop row, defined with the rest of EDIT
 
 void zone_cb(lv_event_t* e)
@@ -2522,7 +2473,6 @@ bool back_handler(lv_obj_t*)
         cd_show();
         return true;
     }
-    if (s_ov == Overlay::Browse && s_browseForZone) { open_edit(); return true; }
     if (s_ov == Overlay::Sample && s_sampleGroup[0]) {   // out of the group, to the groups
         s_sampleGroup[0] = 0;
         s_samplePage = 0;
@@ -2629,19 +2579,6 @@ void take_tools()
         }
         if (s_waveBox) lv_obj_invalidate(s_waveBox);
         if (s_loopWave) lv_obj_invalidate(s_loopWave);
-        return;
-    }
-    if (s_folderPending) {
-        s_folderPending = false;
-        if (job == crosspad::ToolJob::Ready) {
-            s_folder = st->folder();
-            s_browseDir = s_folder.path;
-            s_page = 0;
-            show_info();
-            open_browser(s_browseForZone);
-        } else {
-            show_info(st->jobResult().c_str());
-        }
         return;
     }
     if (s_listing == Listing::Library) {
@@ -2989,7 +2926,6 @@ void PitchPlay_destroy(lv_obj_t* root)
     if (auto* h = host()) h->release();
     s_wait = Wait::None;
     s_listing = Listing::None;
-    s_folderPending = false;
     s_fillPending = false;
 
     s_overlay = s_zoneList = s_rootLabel = s_nameArea = nullptr;

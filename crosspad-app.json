@@ -1,7 +1,7 @@
 {
   "name": "Pitch Play",
   "id": "pitchplay",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "One sample or many, played chromatically on the pads and from a MIDI keyboard",
   "category": "music",
   "icon": "pitchplay.png",
@@ -11,9 +11,10 @@
   ],
   "requires": {
     "crosspad-core": ">=2.27.0,<3.0.0",
-    "crosspad-gui": ">=2.0.0,<3.0.0"
+    "crosspad-gui": ">=2.15.0,<3.0.0"
   },
   "changelog": [
+    "0.15.0: \"The card ...\" and EDIT's ADD open crosspad-gui's file explorer, the one the Sampler picks samples with -- folders on the left, what the highlighted one holds on the right -- instead of Pitch Play's own paged list, on the recordings and then in the folder Pitch Play left it in; a zone added comes back to EDIT as it was. Requires crosspad-gui 2.15.",
     "0.14.0: EDIT's START, S and E click through three states, as the pad editor's markers do: turned a step of the sample at a time, then FINE -- a millisecond a detent, the picture zoomed in round the point and following it -- then done.",
     "0.13.0: 0.11.0's groups of instruments together with 0.12.0, which takes up the open song's pad map.",
     "0.11.0: the sample window lists the saved instruments by group (core InstrumentGroups: 808, BASS, PAD ...) with their counts; a group lists its own by name and back leaves it. A long instrument name stays on one line.",
