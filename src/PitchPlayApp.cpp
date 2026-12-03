@@ -69,6 +69,7 @@
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad-gui/components/encoder_accel.h"
 #include "crosspad-gui/components/file_explorer.h"
 
 #include "lvgl.h"
@@ -1664,6 +1665,7 @@ lv_obj_t* edit_field(lv_obj_t* row, int32_t w, int which)
     style_button(b, w ? w : 40, kRowH);
     if (!w) lv_obj_set_flex_grow(b, 1);
     lv_obj_add_event_cb(b, edit_field_cb, LV_EVENT_KEY, (void*)(intptr_t)which);
+    lv_obj_add_flag(b, crosspad_gui::kOwnEncoderSteps);   // a step of the sample, then FINE: its own
     lv_obj_add_event_cb(b, edit_field_cb, LV_EVENT_CLICKED, (void*)(intptr_t)which);
     lv_obj_add_event_cb(b, edit_field_cb, LV_EVENT_FOCUSED, (void*)(intptr_t)which);
     if (s_overlayGroup) lv_group_add_obj(s_overlayGroup, b);
