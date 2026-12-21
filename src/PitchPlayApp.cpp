@@ -34,6 +34,7 @@
  */
 
 #include "crosspad-pitchplay/PitchPlayApp.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 #if __has_include("pc_stubs/PcApp.hpp")
   #include "pc_stubs/PcApp.hpp"
@@ -637,14 +638,14 @@ void focus_frame(lv_obj_t* b)
     lv_obj_set_style_outline_width(b, 0, LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_width(b, 0, LV_STATE_EDITED);
     lv_obj_set_style_border_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(b, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_border_width(b, CP_S(2), LV_STATE_FOCUS_KEY);
 }
 
 void style_button(lv_obj_t* b, int32_t w, int32_t h)
 {
-    lv_obj_set_size(b, w, h);
+    lv_obj_set_size(b, CP_S(w), CP_S(h));
     lv_obj_set_style_pad_all(b, 0, 0);
-    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_set_style_radius(b, CP_S(6), 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_set_style_bg_color(b, kPanel, 0);
     lv_obj_set_style_bg_color(b, kAccent, LV_STATE_EDITED);
@@ -677,10 +678,10 @@ lv_obj_t* make_row(lv_obj_t* parent, int32_t h)
 {
     lv_obj_t* r = lv_obj_create(parent);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, LV_PCT(100), h);
+    lv_obj_set_size(r, LV_PCT(100), CP_S(h));
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r, 4, 0);
+    lv_obj_set_style_pad_column(r, CP_S(4), 0);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     return r;
 }
@@ -1114,8 +1115,8 @@ lv_obj_t* open_overlay(Overlay kind)
     lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_FLOATING);
     lv_obj_set_style_bg_color(s_overlay, kBg, 0);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(s_overlay, 6, 0);
-    lv_obj_set_style_pad_row(s_overlay, 4, 0);
+    lv_obj_set_style_pad_all(s_overlay, CP_S(6), 0);
+    lv_obj_set_style_pad_row(s_overlay, CP_S(4), 0);
     lv_obj_set_flex_flow(s_overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_text_color(s_overlay, kText, 0);
 #ifdef ROM_USE_ENCODER
@@ -1143,7 +1144,7 @@ lv_obj_t* list_item(lv_obj_t* parent, const char* text, lv_event_cb_t cb, void* 
 {
     lv_obj_t* b = lv_button_create(parent);
     style_button(b, LV_PCT(100), kRowH);
-    lv_obj_set_style_pad_hor(b, 8, 0);
+    lv_obj_set_style_pad_hor(b, CP_S(8), 0);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
@@ -1161,7 +1162,7 @@ lv_obj_t* scroll_column(lv_obj_t* parent)
     lv_obj_set_width(c, LV_PCT(100));
     lv_obj_set_flex_grow(c, 1);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(c, 3, 0);
+    lv_obj_set_style_pad_row(c, CP_S(3), 0);
     lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
     return c;
 }
@@ -1264,7 +1265,7 @@ void show_zones()
         zone_row_text(i, buf, sizeof(buf));
         lv_obj_t* b = list_item(s_zoneList, buf, zone_cb, (void*)(intptr_t)i);
         lv_obj_set_style_border_side(b, LV_BORDER_SIDE_LEFT, 0);
-        lv_obj_set_style_border_width(b, (int)i == s_zoneSel ? 3 : 0, 0);
+        lv_obj_set_style_border_width(b, CP_S((int)i == s_zoneSel ? 3 : 0), 0);
         lv_obj_set_style_border_color(b, lv_color_hex(kZoneRgb[i % kZoneColors]), 0);
         if ((int)i == s_zoneSel && s_overlayGroup) lv_group_focus_obj(b);
     }
@@ -1721,8 +1722,8 @@ void open_edit()
 
     s_loopWave = lv_obj_create(s_overlay);
     lv_obj_remove_style_all(s_loopWave);
-    lv_obj_set_size(s_loopWave, LV_PCT(100), 30);
-    lv_obj_set_style_radius(s_loopWave, 4, 0);
+    lv_obj_set_size(s_loopWave, LV_PCT(100), CP_S(30));
+    lv_obj_set_style_radius(s_loopWave, CP_S(4), 0);
     lv_obj_set_style_bg_color(s_loopWave, kWaveBg, 0);
     lv_obj_set_style_bg_opa(s_loopWave, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_loopWave, LV_OBJ_FLAG_SCROLLABLE);
@@ -1795,7 +1796,7 @@ void save_cb(lv_event_t*)
 {
     if (!s_haveSpec || s_spec.instrument.zones.empty()) { show_info("Nothing to save yet."); return; }
     open_overlay(Overlay::Name);
-    lv_obj_set_style_pad_row(s_overlay, 2, 0);
+    lv_obj_set_style_pad_row(s_overlay, CP_S(2), 0);
     s_nameArea = lv_textarea_create(s_overlay);
     lv_textarea_set_one_line(s_nameArea, true);
     lv_textarea_set_max_length(s_nameArea, 32);
@@ -1955,7 +1956,7 @@ lv_obj_t* scale_row(const char* name, int which)
     make_button(r, 30, LV_SYMBOL_MINUS, scale_step_cb, s_overlayGroup,
                 (void*)(intptr_t)(which << 1));
     lv_obj_t* v = lv_label_create(r);
-    lv_obj_set_width(v, 86);
+    lv_obj_set_width(v, CP_S(86));
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(v, kAccent, 0);
     lv_label_set_text(v, "");
@@ -2034,9 +2035,9 @@ lv_obj_t* cd_box(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, lv_col
 {
     lv_obj_t* o = lv_obj_create(p);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    lv_obj_set_style_radius(o, 4, 0);
+    lv_obj_set_pos(o, CP_S(x), CP_S(y));
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(o, CP_S(4), 0);
     lv_obj_set_style_bg_color(o, c, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
@@ -2062,8 +2063,8 @@ lv_obj_t* cd_key(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, int ac
     lv_obj_t* b = cd_box(p, x, y, w, h, kPanel);
     lv_obj_set_style_bg_color(b, kPress, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(b, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(b, 1, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(b, CP_S(2), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_pad(b, CP_S(1), LV_STATE_FOCUS_KEY);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b, cd_ev, LV_EVENT_PRESSED, (void*)(intptr_t)((arg << 8) | act));
     if (s_overlayGroup) lv_group_add_obj(s_overlayGroup, b);
@@ -2076,7 +2077,7 @@ lv_obj_t* cd_field(int32_t x, int32_t w, const char* name, int act, lv_obj_t** k
     lv_obj_t* b = cd_key(s_overlay, cx(x), 4, cw(x, w), 22, act, 0);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(b, 5, 0);
+    lv_obj_set_style_pad_column(b, CP_S(5), 0);
     cd_text(b, &lv_font_montserrat_10, kDim, name);
     if (key) *key = b;
     return cd_text(b, &lv_font_montserrat_14, kText, "");
@@ -2130,7 +2131,7 @@ void cd_show_strip()
         lv_obj_t* sl = s_cv.slot[j];
         if (!sl) continue;
         const int i = s_cv.page * kStripSlots + j;
-        lv_obj_set_style_border_width(sl, i == p.selected && i < p.count ? 2 : 0, 0);
+        lv_obj_set_style_border_width(sl, CP_S(i == p.selected && i < p.count ? 2 : 0), 0);
         lv_obj_add_flag(s_cv.slotBar[j], LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(sl, LV_OBJ_FLAG_CLICKABLE);
         if (i < p.count) {
@@ -2139,7 +2140,7 @@ void cd_show_strip()
             lv_label_set_text(s_cv.slotR[j], crosspad::chords::noteName(p.chords[i].root));
             lv_obj_set_style_text_color(s_cv.slotR[j], kText, 0);
             lv_label_set_text(s_cv.slotQ[j], crosspad::chords::qualityName(p.chords[i].quality));
-            lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, 4);
+            lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, CP_S(4));
             if (sounding) lv_obj_remove_flag(s_cv.slotBar[j], LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_set_style_bg_color(sl, kWell, 0);
@@ -2284,8 +2285,8 @@ void chord_open()
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     s_cv = ChordView{};
     lv_obj_update_layout(o);
-    s_cdW = lv_obj_get_width(o);
-    s_cdDH = LV_MAX(0, lv_obj_get_height(o) - 200);
+    s_cdW = cp_unscale(lv_obj_get_width(o));
+    s_cdDH = LV_MAX(0, cp_unscale(lv_obj_get_height(o)) - 200);
     s_cv.page = (uint8_t)(s_prog.selected / kStripSlots);
     s_cv.audition = lv_timer_create(cd_audition_off, kAuditionMs, nullptr);
     lv_timer_pause(s_cv.audition);
@@ -2312,18 +2313,18 @@ void chord_open()
         lv_obj_set_style_border_color(sl, kAccent, 0);
         lv_obj_set_style_clip_corner(sl, true, 0);
         s_cv.slotR[j] = cd_text(sl, &lv_font_montserrat_16, kText, "");
-        lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, 4);
+        lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, CP_S(4));
         s_cv.slotQ[j] = cd_text(sl, &lv_font_montserrat_10, kZone0, "");
-        lv_obj_align(s_cv.slotQ[j], LV_ALIGN_TOP_MID, 0, 24);
+        lv_obj_align(s_cv.slotQ[j], LV_ALIGN_TOP_MID, 0, CP_S(24));
         s_cv.slotBar[j] = cd_box(sl, 0, 0, cw(4 + j * 35, 32), 3, kMint);
         lv_obj_set_style_radius(s_cv.slotBar[j], 0, 0);
         s_cv.slot[j] = sl;
     }
     lv_obj_t* pg = cd_key(s_cv.pick, cx(285), 2, cw(285, 31), 40, A_PAGE, 0);
     s_cv.page1 = cd_text(pg, &lv_font_montserrat_14, kAccent, "1");
-    lv_obj_align(s_cv.page1, LV_ALIGN_TOP_MID, 0, 3);
+    lv_obj_align(s_cv.page1, LV_ALIGN_TOP_MID, 0, CP_S(3));
     s_cv.page2 = cd_text(pg, &lv_font_montserrat_14, kDim, "2");
-    lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, CP_S(-3));
     for (int i = 0; i < 7; ++i) {
         s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 30, A_ROOT, i);
         lv_obj_center(cd_text(s_cv.root[i], &lv_font_montserrat_16, kText, ch::noteName(kNatural[i])));
@@ -2350,11 +2351,11 @@ void chord_open()
     for (uint8_t i = 0; i < ch::presetCount() && i < 16; ++i) {
         lv_obj_t* b = cd_key(s_cv.presets, cx(4 + (i % 4) * 79), 2 + (i / 4) * 48, cw(4 + (i % 4) * 79, 75), 44, A_LOAD, i);
         lv_obj_t* n = cd_text(b, &lv_font_montserrat_14, kText, ch::presetName((int8_t)i));
-        lv_obj_align(n, LV_ALIGN_CENTER, 0, -7);
+        lv_obj_align(n, LV_ALIGN_CENTER, 0, CP_S(-7));
         char pv[24];
         ch::presetPreview(i, pv, sizeof(pv));
         lv_obj_t* v = cd_text(b, &lv_font_montserrat_10, kDim, pv);
-        lv_obj_align(v, LV_ALIGN_CENTER, 0, 9);
+        lv_obj_align(v, LV_ALIGN_CENTER, 0, CP_S(9));
         s_cv.presetKey[i] = b;
     }
     cd_presets(false);
@@ -2390,7 +2391,7 @@ void show_key_strip()
         const bool in   = (played & (1u << pc)) != 0;
         const bool root = (pc == s_key);
         lv_obj_set_style_bg_color(c, in ? kAccent : (kBlackKey[pc] ? kInk : kPanel), 0);
-        lv_obj_set_style_border_width(c, root ? 2 : 0, 0);
+        lv_obj_set_style_border_width(c, CP_S(root ? 2 : 0), 0);
         lv_obj_set_style_border_color(c, kText, 0);
         lv_obj_t* l = lv_obj_get_child(c, 0);
         if (l) {
@@ -2406,13 +2407,13 @@ void show_key_strip()
 void build_key_strip()
 {
     lv_obj_t* row = make_row(s_overlay, 30);
-    lv_obj_set_style_pad_column(row, 2, 0);
+    lv_obj_set_style_pad_column(row, CP_S(2), 0);
     for (int pc = 0; pc < 12; ++pc) {
         lv_obj_t* c = lv_obj_create(row);
         lv_obj_remove_style_all(c);
         lv_obj_set_flex_grow(c, 1);
         lv_obj_set_height(c, LV_PCT(100));
-        lv_obj_set_style_radius(c, 3, 0);
+        lv_obj_set_style_radius(c, CP_S(3), 0);
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_t* l = lv_label_create(c);
@@ -2705,15 +2706,15 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     /* Absolute positions in the design's screen coordinates; PP_Y shifts them
      * into the root, which begins under the transport bar. */
-    auto place = [](lv_obj_t* o, int32_t x, int32_t y) { if (o) lv_obj_set_pos(o, x, y); return o; };
+    auto place = [](lv_obj_t* o, int32_t x, int32_t y) { if (o) lv_obj_set_pos(o, CP_S(x), CP_S(y)); return o; };
 
     /* An area larger than the design's 320 x 200 (the simulator's 16:9
      * fullscreen): the design's x and widths are stretched by the width, the
      * pads and the picture take the extra height, the keys stay at the
      * bottom. sx/sw are the identity on the design's area. */
     lv_obj_update_layout(parent);
-    const int32_t areaW = LV_MAX(320, lv_obj_get_content_width(parent));
-    const int32_t dH = LV_MAX(0, lv_obj_get_content_height(parent) - 200);
+    const int32_t areaW = LV_MAX(320, cp_unscale(lv_obj_get_content_width(parent)));
+    const int32_t dH = LV_MAX(0, cp_unscale(lv_obj_get_content_height(parent)) - 200);
     auto sx = [areaW](int32_t x) { return x * areaW / 320; };
     auto sw = [&sx](int32_t x, int32_t w) { return sx(x + w) - sx(x); };
 
@@ -2722,7 +2723,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
      * window); the other three are fields, because the keys at the foot are
      * what changes them and two controls for one value is one too many. */
     s_nameBtn = make_button(s_root, sw(6, 118), "", sample_cb, g);
-    lv_obj_set_height(s_nameBtn, 22);
+    lv_obj_set_height(s_nameBtn, CP_S(22));
     place(s_nameBtn, 6, PP_Y(35));
     lv_obj_set_style_text_color(lv_obj_get_child(s_nameBtn, 0), kZone0, 0);
     {
@@ -2730,15 +2731,15 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
          * name ("GUITAR Slap Low") onto a second line out of the button. */
         lv_obj_t* l = lv_obj_get_child(s_nameBtn, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(l, sw(6, 118) - 12, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+        lv_obj_set_size(l, CP_S(sw(6, 118) - 12), CP_S(cp_unscale(lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)))));
     }
 
     auto field = [&](int32_t x, int32_t w) {
         lv_obj_t* f = lv_obj_create(s_root);
         lv_obj_remove_style_all(f);
-        lv_obj_set_pos(f, x, PP_Y(35));
-        lv_obj_set_size(f, w, 22);
-        lv_obj_set_style_radius(f, 4, 0);
+        lv_obj_set_pos(f, CP_S(x), CP_S(PP_Y(35)));
+        lv_obj_set_size(f, CP_S(w), CP_S(22));
+        lv_obj_set_style_radius(f, CP_S(4), 0);
         lv_obj_set_style_bg_color(f, kPanel, 0);
         lv_obj_set_style_bg_opa(f, LV_OPA_COVER, 0);
         lv_obj_remove_flag(f, LV_OBJ_FLAG_SCROLLABLE);
@@ -2751,7 +2752,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
         return l;
     };
     s_scaleBtn = make_button(s_root, sw(128, 56), "", scale_cb, g);
-    lv_obj_set_height(s_scaleBtn, 22);
+    lv_obj_set_height(s_scaleBtn, CP_S(22));
     place(s_scaleBtn, sx(128), PP_Y(35));
     s_octField   = field(sx(188), sw(188, 48));
     s_chordField = field(sx(240), sw(240, 74));
@@ -2784,14 +2785,14 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     for (uint8_t pad = 0; pad < kPads; ++pad) {
         lv_obj_t* c = lv_obj_create(s_root);
         lv_obj_remove_style_all(c);
-        lv_obj_set_size(c, kCellW, kCellH);
+        lv_obj_set_size(c, CP_S(kCellW), CP_S(kCellH));
         place(c, 6 + (pad % 4) * (kCellW + kCellGap),
               PP_Y(62) + (3 - pad / 4) * (kCellH + kCellGap));
         lv_obj_set_style_bg_color(c, kPanel, 0);
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(c, 6, 0);
+        lv_obj_set_style_radius(c, CP_S(6), 0);
         lv_obj_set_style_border_side(c, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(c, 3, 0);
+        lv_obj_set_style_border_width(c, CP_S(3), 0);
         lv_obj_set_style_border_color(c, kPanel, 0);
         lv_obj_set_style_text_color(c, kText, 0);
         lv_obj_set_style_text_font(c, &lv_font_montserrat_14, 0);
@@ -2808,7 +2809,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     s_noteLbl = lv_label_create(s_root);
     const int32_t rx = sx(162), rw = sw(162, 152);
     place(s_noteLbl, rx, PP_Y(63));
-    lv_obj_set_width(s_noteLbl, rw);
+    lv_obj_set_width(s_noteLbl, CP_S(rw));
     lv_obj_set_style_text_font(s_noteLbl, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_noteLbl, kText, 0);
     lv_label_set_long_mode(s_noteLbl, LV_LABEL_LONG_CLIP);
@@ -2817,8 +2818,8 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     s_waveBox = lv_obj_create(s_root);
     lv_obj_remove_style_all(s_waveBox);
     place(s_waveBox, rx, PP_Y(82));
-    lv_obj_set_size(s_waveBox, rw, 58 + dH);
-    lv_obj_set_style_radius(s_waveBox, 4, 0);
+    lv_obj_set_size(s_waveBox, CP_S(rw), CP_S(58 + dH));
+    lv_obj_set_style_radius(s_waveBox, CP_S(4), 0);
     lv_obj_set_style_bg_color(s_waveBox, kWaveBg, 0);
     lv_obj_set_style_bg_opa(s_waveBox, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_waveBox, LV_OBJ_FLAG_SCROLLABLE);
@@ -2827,7 +2828,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     s_envLbl = lv_label_create(s_root);
     place(s_envLbl, rx, PP_Y(144) + dH);
-    lv_obj_set_width(s_envLbl, rw);
+    lv_obj_set_width(s_envLbl, CP_S(rw));
     lv_obj_set_style_text_font(s_envLbl, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_envLbl, kZone0, 0);
     lv_label_set_long_mode(s_envLbl, LV_LABEL_LONG_CLIP);
@@ -2835,7 +2836,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     s_range = lv_label_create(s_root);
     place(s_range, rx, PP_Y(158) + dH);
-    lv_obj_set_width(s_range, rw);
+    lv_obj_set_width(s_range, CP_S(rw));
     lv_obj_set_style_text_font(s_range, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_range, kDim, 0);
     lv_label_set_long_mode(s_range, LV_LABEL_LONG_CLIP);
@@ -2865,7 +2866,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
         };
         for (int i = 0; i < 5; ++i) {
             lv_obj_t* b = make_button(s_root, sw(6 + i * 62, 58), keys[i].text, keys[i].cb, g, keys[i].ud);
-            lv_obj_set_height(b, 28);
+            lv_obj_set_height(b, CP_S(28));
             place(b, sx(6 + i * 62), PP_Y(204) + dH);
         }
     }
