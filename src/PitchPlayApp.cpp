@@ -72,6 +72,7 @@
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/components/encoder_accel.h"
 #include "crosspad-gui/components/file_explorer.h"
+#include "crosspad-gui/components/wave_shape.h"
 
 #include "lvgl.h"
 
@@ -886,6 +887,18 @@ std::string wave_file()
     return st->cardRoot() + s_spec.path.substr(0, slash + 1) + s;
 }
 
+/// Columns to ask a zone's picture for: 150, or on a display finer than the
+/// CrossPad's one per pixel of the widest box showing it.
+uint16_t wave_cols()
+{
+    if (cp_ui_scale() <= 1.0f) return 150;
+    lv_obj_t* box = s_loopWave ? s_loopWave : s_waveBox;
+    if (!box) return 150;
+    lv_obj_update_layout(box);
+    const int32_t w = lv_obj_get_width(box);
+    return w > 0 ? (uint16_t)std::min<int32_t>(w, 4096) : 150;
+}
+
 /// Ask the tools for the columns of the zone now selected.
 ///
 /// One job at a time is all the tools run, and the folder listings this app
@@ -896,8 +909,10 @@ void request_wave()
     auto* st = tools();
     if (!st || s_wavePending || s_listing != Listing::None) return;
     const std::string f = wave_file();
-    if (f.empty() || (f == s_wave.file && s_viewA == s_waveHasA && s_viewB == s_waveHasB)) return;
-    if (!st->requestOverview(f, s_viewA, s_viewB, 150)) return;
+    const uint16_t cols = wave_cols();
+    if (f.empty() || (f == s_wave.file && s_viewA == s_waveHasA && s_viewB == s_waveHasB &&
+                      (s_wave.hi.empty() || s_wave.hi.size() == cols || cp_ui_scale() <= 1.0f))) return;
+    if (!st->requestOverview(f, s_viewA, s_viewB, cols)) return;
     s_wavePending = true;
     s_waveWant = f;
     s_waveAskA = s_viewA;
@@ -907,9 +922,9 @@ void request_wave()
 /// The zone, drawn as the min/max columns the tools read, in the colour of
 /// the zone it is -- the same colour the pads it plays are underlined in.
 /// Frames [litFrom, litTo) of @p total are in that colour and the rest dim;
-/// litFrom == litTo lights all of it.
-void draw_wave(lv_layer_t* layer, const lv_area_t& a, uint32_t viewA, uint32_t viewLen, uint32_t litFrom,
-               uint32_t litTo)
+/// litFrom == litTo lights all of it. @p shape: the box's own.
+void draw_wave(lv_layer_t* layer, crosspad_gui::WaveShape& shape, const lv_area_t& a, uint32_t viewA,
+               uint32_t viewLen, uint32_t litFrom, uint32_t litTo)
 {
     if (s_wave.hi.empty() || s_wave.hi.size() != s_wave.lo.size()) return;
     const int32_t w = a.x2 - a.x1 + 1, h = a.y2 - a.y1 + 1;
@@ -922,6 +937,18 @@ void draw_wave(lv_layer_t* layer, const lv_area_t& a, uint32_t viewA, uint32_t v
     const lv_color_t lit = lv_color_hex(kZoneRgb[(size_t)zi % kZoneColors]);
     d.opa = LV_OPA_COVER;
     const size_t cols = s_wave.hi.size();
+    if (cp_ui_scale() > 1.0f && s_wave.hi16.size() == cols && s_wave.lo16.size() == cols) {
+        shape.set(a, s_wave.lo16, s_wave.hi16);
+        shape.draw(layer, a.x1, a.x2, litFrom == litTo ? lit : kDim);
+        if (litFrom < litTo && viewLen && litTo > viewA && litFrom < viewA + viewLen) {
+            const auto xOf = [&](uint32_t f) {
+                const uint32_t at = f <= viewA ? 0 : std::min(f - viewA, viewLen);
+                return a.x1 + (int32_t)((uint64_t)at * w / viewLen);
+            };
+            shape.draw(layer, xOf(litFrom), xOf(litTo) - 1, lit);
+        }
+        return;
+    }
     for (int32_t x = 0; x < w; ++x) {
         const size_t i = (size_t)((uint64_t)x * cols / (uint64_t)w);
         if (i >= cols) break;
@@ -940,7 +967,8 @@ void wave_draw_cb(lv_event_t* e)
 {
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target_obj(e), &a);
-    draw_wave(lv_event_get_layer(e), a, 0, 0, 0, 0);
+    static crosspad_gui::WaveShape shape;
+    draw_wave(lv_event_get_layer(e), shape, a, 0, 0, 0, 0);
 }
 
 // ── the engine ─────────────────────────────────────────────────────────────
@@ -1394,7 +1422,8 @@ void loop_wave_draw_cb(lv_event_t* e)
         }
     }
     if (s_wave.file == wave_file()) {
-        draw_wave(layer, a, viewA, viewLen, looping ? z.loopStart : 0, looping ? z.loopEnd : 0);
+        static crosspad_gui::WaveShape shape;
+        draw_wave(layer, shape, a, viewA, viewLen, looping ? z.loopStart : 0, looping ? z.loopEnd : 0);
     }
     d.color = kHead;
     d.opa = LV_OPA_COVER;
