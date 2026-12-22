@@ -629,10 +629,7 @@ void midi_note_cb(const void* data, crosspad::EventType type, void*)
 /// it, and the rows these controls fill cut it to brackets.
 void focus_frame(lv_obj_t* b)
 {
-    lv_obj_set_style_outline_width(b, 0, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(b, 0, LV_STATE_EDITED);
-    lv_obj_set_style_border_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(b, CP_S(2), LV_STATE_FOCUS_KEY);
+    crosspad_gui::nav_focus_ring(b, kHead);
 }
 
 void style_button(lv_obj_t* b, int32_t w, int32_t h)
@@ -2077,9 +2074,7 @@ lv_obj_t* cd_key(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, int ac
 {
     lv_obj_t* b = cd_box(p, x, y, w, h, kPanel);
     lv_obj_set_style_bg_color(b, kPress, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(b, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(b, CP_S(1), LV_STATE_FOCUS_KEY);
+    crosspad_gui::nav_focus_ring(b, kHead);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b, cd_ev, LV_EVENT_PRESSED, (void*)(intptr_t)((arg << 8) | act));
     if (s_overlayGroup) lv_group_add_obj(s_overlayGroup, b);
