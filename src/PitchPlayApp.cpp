@@ -2321,7 +2321,7 @@ void chord_open()
     s_cv.onV    = cd_field(242, 74, "CHORD", A_ON, &s_cv.onKey);
 
     // strip, roots, types: one box the presets take the place of
-    s_cv.pick = cd_box(o, 0, 28, cx(320), 146 + s_cdDH, kBg);
+    s_cv.pick = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.pick, 0, 0);
     for (int j = 0; j < kStripSlots; ++j) {
         lv_obj_t* sl = cd_key(s_cv.pick, cx(4 + j * 35), 2, cw(4 + j * 35, 32), 40, A_SLOT, j);
@@ -2341,27 +2341,27 @@ void chord_open()
     s_cv.page2 = cd_text(pg, &lv_font_montserrat_14, kDim, "2");
     lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, CP_S(-3));
     for (int i = 0; i < 7; ++i) {
-        s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 30, A_ROOT, i);
+        s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 28, A_ROOT, i);
         lv_obj_center(cd_text(s_cv.root[i], &lv_font_montserrat_16, kText, ch::noteName(kNatural[i])));
     }
-    s_cv.sharp = cd_key(s_cv.pick, cx(277), 46, cw(277, 39), 30, A_SHARP, 0);
+    s_cv.sharp = cd_key(s_cv.pick, cx(277), 46, cw(277, 39), 28, A_SHARP, 0);
     lv_obj_center(cd_text(s_cv.sharp, &lv_font_montserrat_16, kText, "#"));
     for (int i = 0; i < ch::QualityCount; ++i) {
-        s_cv.type[i] = cd_key(s_cv.pick, cx(4 + (i % 5) * 63), 80 + (i / 5) * 34, cw(4 + (i % 5) * 63, 59), 30, A_TYPE, i);
+        s_cv.type[i] = cd_key(s_cv.pick, cx(4 + (i % 5) * 63), 78 + (i / 5) * 32, cw(4 + (i % 5) * 63, 59), 28, A_TYPE, i);
         lv_obj_center(cd_text(s_cv.type[i], &lv_font_montserrat_16, kText, ch::qualityName((uint8_t)i)));
     }
 
     // soft keys
     static const char* const kSoft[5] = {"INV 0", "ADD", "DEL", "< MOVE", "MOVE >"};
     for (int i = 0; i < 5; ++i) {
-        lv_obj_t* b = cd_key(o, cx(4 + i * 63), 176 + s_cdDH, cw(4 + i * 63, 59), 30, A_SK, i);
+        lv_obj_t* b = cd_key(o, cx(4 + i * 63), 170 + s_cdDH, cw(4 + i * 63, 59), 28, A_SK, i);
         lv_obj_t* l = cd_text(b, &lv_font_montserrat_14, kText, kSoft[i]);
         lv_obj_center(l);
         if (!i) s_cv.invL = l;
     }
 
     // the presets, in the strip's and pickers' place; the soft keys stay
-    s_cv.presets = cd_box(o, 0, 28, cx(320), 146 + s_cdDH, kBg);
+    s_cv.presets = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.presets, 0, 0);
     for (uint8_t i = 0; i < ch::presetCount() && i < 16; ++i) {
         lv_obj_t* b = cd_key(s_cv.presets, cx(4 + (i % 4) * 79), 2 + (i / 4) * 48, cw(4 + (i % 4) * 79, 75), 44, A_LOAD, i);
