@@ -34,6 +34,9 @@
  */
 
 #include "crosspad-pitchplay/PitchPlayApp.hpp"
+#include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/design/cp_style.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #if __has_include("pc_stubs/PcApp.hpp")
   #include "pc_stubs/PcApp.hpp"
@@ -71,6 +74,7 @@
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/components/encoder_accel.h"
 #include "crosspad-gui/components/file_explorer.h"
+#include "crosspad-gui/components/wave_shape.h"
 
 #include "lvgl.h"
 
@@ -82,13 +86,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-#ifdef ESP_PLATFORM
-extern "C" {
-  extern lv_indev_t* indev_encoderTop;
-}
-#define ROM_USE_ENCODER 1
-#endif
 
 namespace {
 
@@ -174,7 +171,6 @@ PP_SLOW_BSS lv_obj_t* s_keyCell[12];   ///< the scale strip, one per pitch class
 lv_obj_t* s_nameArea = nullptr;
 lv_timer_t* s_timer = nullptr;
 lv_group_t* s_encGroup = nullptr;
-lv_group_t* s_prevEncGroup = nullptr;
 lv_group_t* s_overlayGroup = nullptr;
 crosspad::SubscriptionHandle s_noteOnSub = nullptr;
 crosspad::SubscriptionHandle s_noteOffSub = nullptr;
@@ -634,17 +630,14 @@ void midi_note_cb(const void* data, crosspad::EventType type, void*)
 /// it, and the rows these controls fill cut it to brackets.
 void focus_frame(lv_obj_t* b)
 {
-    lv_obj_set_style_outline_width(b, 0, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(b, 0, LV_STATE_EDITED);
-    lv_obj_set_style_border_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(b, 2, LV_STATE_FOCUS_KEY);
+    crosspad_gui::nav_focus_ring(b, kHead);
 }
 
 void style_button(lv_obj_t* b, int32_t w, int32_t h)
 {
-    lv_obj_set_size(b, w, h);
+    lv_obj_set_size(b, CP_S(w), CP_S(h));
     lv_obj_set_style_pad_all(b, 0, 0);
-    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_set_style_radius(b, CP_S(6), 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_set_style_bg_color(b, kPanel, 0);
     lv_obj_set_style_bg_color(b, kAccent, LV_STATE_EDITED);
@@ -677,10 +670,10 @@ lv_obj_t* make_row(lv_obj_t* parent, int32_t h)
 {
     lv_obj_t* r = lv_obj_create(parent);
     lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, LV_PCT(100), h);
+    lv_obj_set_size(r, LV_PCT(100), CP_S(h));
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r, 4, 0);
+    lv_obj_set_style_pad_column(r, CP_S(4), 0);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     return r;
 }
@@ -827,11 +820,11 @@ void show_note()
 {
     if (!s_noteLbl) return;
     const uint8_t n = s_lastNote.load(), v = s_lastVel.load();
-    if (!v) { lv_label_set_text(s_noteLbl, "--"); return; }
+    if (!v) { cp_label_text(s_noteLbl, "--"); return; }
     char name[8], buf[24];
     note_name(n, name, sizeof(name));
     std::snprintf(buf, sizeof(buf), "%s  -  vel %u", name, (unsigned)v);
-    lv_label_set_text(s_noteLbl, buf);
+    cp_label_text(s_noteLbl, buf);
 }
 
 /// The envelope, from the spec. The design's third field is GLIDE; the
@@ -885,6 +878,18 @@ std::string wave_file()
     return st->cardRoot() + s_spec.path.substr(0, slash + 1) + s;
 }
 
+/// Columns to ask a zone's picture for: 150, or on a display finer than the
+/// CrossPad's one per pixel of the widest box showing it.
+uint16_t wave_cols()
+{
+    if (cp_ui_scale() <= 1.0f) return 150;
+    lv_obj_t* box = s_loopWave ? s_loopWave : s_waveBox;
+    if (!box) return 150;
+    lv_obj_update_layout(box);
+    const int32_t w = lv_obj_get_width(box);
+    return w > 0 ? (uint16_t)std::min<int32_t>(w, 4096) : 150;
+}
+
 /// Ask the tools for the columns of the zone now selected.
 ///
 /// One job at a time is all the tools run, and the folder listings this app
@@ -895,8 +900,10 @@ void request_wave()
     auto* st = tools();
     if (!st || s_wavePending || s_listing != Listing::None) return;
     const std::string f = wave_file();
-    if (f.empty() || (f == s_wave.file && s_viewA == s_waveHasA && s_viewB == s_waveHasB)) return;
-    if (!st->requestOverview(f, s_viewA, s_viewB, 150)) return;
+    const uint16_t cols = wave_cols();
+    if (f.empty() || (f == s_wave.file && s_viewA == s_waveHasA && s_viewB == s_waveHasB &&
+                      (s_wave.hi.empty() || s_wave.hi.size() == cols || cp_ui_scale() <= 1.0f))) return;
+    if (!st->requestOverview(f, s_viewA, s_viewB, cols)) return;
     s_wavePending = true;
     s_waveWant = f;
     s_waveAskA = s_viewA;
@@ -906,9 +913,9 @@ void request_wave()
 /// The zone, drawn as the min/max columns the tools read, in the colour of
 /// the zone it is -- the same colour the pads it plays are underlined in.
 /// Frames [litFrom, litTo) of @p total are in that colour and the rest dim;
-/// litFrom == litTo lights all of it.
-void draw_wave(lv_layer_t* layer, const lv_area_t& a, uint32_t viewA, uint32_t viewLen, uint32_t litFrom,
-               uint32_t litTo)
+/// litFrom == litTo lights all of it. @p shape: the box's own.
+void draw_wave(lv_layer_t* layer, crosspad_gui::WaveShape& shape, const lv_area_t& a, uint32_t viewA,
+               uint32_t viewLen, uint32_t litFrom, uint32_t litTo)
 {
     if (s_wave.hi.empty() || s_wave.hi.size() != s_wave.lo.size()) return;
     const int32_t w = a.x2 - a.x1 + 1, h = a.y2 - a.y1 + 1;
@@ -921,6 +928,18 @@ void draw_wave(lv_layer_t* layer, const lv_area_t& a, uint32_t viewA, uint32_t v
     const lv_color_t lit = lv_color_hex(kZoneRgb[(size_t)zi % kZoneColors]);
     d.opa = LV_OPA_COVER;
     const size_t cols = s_wave.hi.size();
+    if (cp_ui_scale() > 1.0f && s_wave.hi16.size() == cols && s_wave.lo16.size() == cols) {
+        shape.set(a, s_wave.lo16, s_wave.hi16);
+        shape.draw(layer, a.x1, a.x2, litFrom == litTo ? lit : kDim);
+        if (litFrom < litTo && viewLen && litTo > viewA && litFrom < viewA + viewLen) {
+            const auto xOf = [&](uint32_t f) {
+                const uint32_t at = f <= viewA ? 0 : std::min(f - viewA, viewLen);
+                return a.x1 + (int32_t)((uint64_t)at * w / viewLen);
+            };
+            shape.draw(layer, xOf(litFrom), xOf(litTo) - 1, lit);
+        }
+        return;
+    }
     for (int32_t x = 0; x < w; ++x) {
         const size_t i = (size_t)((uint64_t)x * cols / (uint64_t)w);
         if (i >= cols) break;
@@ -939,7 +958,8 @@ void wave_draw_cb(lv_event_t* e)
 {
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target_obj(e), &a);
-    draw_wave(lv_event_get_layer(e), a, 0, 0, 0, 0);
+    static crosspad_gui::WaveShape shape;
+    draw_wave(lv_event_get_layer(e), shape, a, 0, 0, 0, 0);
 }
 
 // ── the engine ─────────────────────────────────────────────────────────────
@@ -1089,11 +1109,7 @@ void close_overlay()
 {
     if (!s_overlay) return;
     if (s_ov == Overlay::Chord) cd_close();
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop && s_encGroup) lv_indev_set_group(indev_encoderTop, s_encGroup);
-    lv_group_delete_deferred(s_overlayGroup);     // the click that closed it is still being read
-#endif
-    s_overlayGroup = nullptr;
+    crosspad_gui::nav_group_close(s_overlayGroup);
     lv_obj_delete_async(s_overlay);
     s_overlay = s_zoneList = s_rootLabel = s_nameArea = nullptr;
     for (auto& v : s_scaleVal) v = nullptr;   // children of the overlay, gone with it
@@ -1114,14 +1130,11 @@ lv_obj_t* open_overlay(Overlay kind)
     lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_FLOATING);
     lv_obj_set_style_bg_color(s_overlay, kBg, 0);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(s_overlay, 6, 0);
-    lv_obj_set_style_pad_row(s_overlay, 4, 0);
+    lv_obj_set_style_pad_all(s_overlay, CP_S(6), 0);
+    lv_obj_set_style_pad_row(s_overlay, CP_S(4), 0);
     lv_obj_set_flex_flow(s_overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_text_color(s_overlay, kText, 0);
-#ifdef ROM_USE_ENCODER
-    s_overlayGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_overlayGroup);
-#endif
+    s_overlayGroup = crosspad_gui::nav_group_open();
     return s_overlay;
 }
 
@@ -1143,7 +1156,7 @@ lv_obj_t* list_item(lv_obj_t* parent, const char* text, lv_event_cb_t cb, void* 
 {
     lv_obj_t* b = lv_button_create(parent);
     style_button(b, LV_PCT(100), kRowH);
-    lv_obj_set_style_pad_hor(b, 8, 0);
+    lv_obj_set_style_pad_hor(b, CP_S(8), 0);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
@@ -1161,7 +1174,7 @@ lv_obj_t* scroll_column(lv_obj_t* parent)
     lv_obj_set_width(c, LV_PCT(100));
     lv_obj_set_flex_grow(c, 1);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(c, 3, 0);
+    lv_obj_set_style_pad_row(c, CP_S(3), 0);
     lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
     return c;
 }
@@ -1264,7 +1277,7 @@ void show_zones()
         zone_row_text(i, buf, sizeof(buf));
         lv_obj_t* b = list_item(s_zoneList, buf, zone_cb, (void*)(intptr_t)i);
         lv_obj_set_style_border_side(b, LV_BORDER_SIDE_LEFT, 0);
-        lv_obj_set_style_border_width(b, (int)i == s_zoneSel ? 3 : 0, 0);
+        lv_obj_set_style_border_width(b, CP_S((int)i == s_zoneSel ? 3 : 0), 0);
         lv_obj_set_style_border_color(b, lv_color_hex(kZoneRgb[i % kZoneColors]), 0);
         if ((int)i == s_zoneSel && s_overlayGroup) lv_group_focus_obj(b);
     }
@@ -1393,7 +1406,8 @@ void loop_wave_draw_cb(lv_event_t* e)
         }
     }
     if (s_wave.file == wave_file()) {
-        draw_wave(layer, a, viewA, viewLen, looping ? z.loopStart : 0, looping ? z.loopEnd : 0);
+        static crosspad_gui::WaveShape shape;
+        draw_wave(layer, shape, a, viewA, viewLen, looping ? z.loopStart : 0, looping ? z.loopEnd : 0);
     }
     d.color = kHead;
     d.opa = LV_OPA_COVER;
@@ -1721,8 +1735,8 @@ void open_edit()
 
     s_loopWave = lv_obj_create(s_overlay);
     lv_obj_remove_style_all(s_loopWave);
-    lv_obj_set_size(s_loopWave, LV_PCT(100), 30);
-    lv_obj_set_style_radius(s_loopWave, 4, 0);
+    lv_obj_set_size(s_loopWave, LV_PCT(100), CP_S(30));
+    lv_obj_set_style_radius(s_loopWave, CP_S(4), 0);
     lv_obj_set_style_bg_color(s_loopWave, kWaveBg, 0);
     lv_obj_set_style_bg_opa(s_loopWave, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_loopWave, LV_OBJ_FLAG_SCROLLABLE);
@@ -1795,7 +1809,7 @@ void save_cb(lv_event_t*)
 {
     if (!s_haveSpec || s_spec.instrument.zones.empty()) { show_info("Nothing to save yet."); return; }
     open_overlay(Overlay::Name);
-    lv_obj_set_style_pad_row(s_overlay, 2, 0);
+    lv_obj_set_style_pad_row(s_overlay, CP_S(2), 0);
     s_nameArea = lv_textarea_create(s_overlay);
     lv_textarea_set_one_line(s_nameArea, true);
     lv_textarea_set_max_length(s_nameArea, 32);
@@ -1955,7 +1969,7 @@ lv_obj_t* scale_row(const char* name, int which)
     make_button(r, 30, LV_SYMBOL_MINUS, scale_step_cb, s_overlayGroup,
                 (void*)(intptr_t)(which << 1));
     lv_obj_t* v = lv_label_create(r);
-    lv_obj_set_width(v, 86);
+    lv_obj_set_width(v, CP_S(86));
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(v, kAccent, 0);
     lv_label_set_text(v, "");
@@ -2021,13 +2035,22 @@ PP_SLOW_BSS ChordView s_cv;
 PP_SLOW_BSS uint64_t s_auditionHeld;   ///< the audition's notes, packed as a pad's are
 PP_SLOW_BSS uint8_t  s_auditionPad;    ///< and the pad it lit
 
+/* The designer on an area larger than its 320 x 200 (the simulator's 16:9
+ * fullscreen): the design's x and widths stretched by the width (cx, cw),
+ * the soft keys at the bottom. The design's numbers on 320 x 200; set by
+ * chord_open(). */
+int32_t s_cdW = 320;
+int32_t s_cdDH = 0;
+int32_t cx(int32_t x) { return s_cdW > 320 ? x * s_cdW / 320 : x; }
+int32_t cw(int32_t x, int32_t w) { return cx(x + w) - cx(x); }
+
 lv_obj_t* cd_box(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, lv_color_t c)
 {
     lv_obj_t* o = lv_obj_create(p);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    lv_obj_set_style_radius(o, 4, 0);
+    lv_obj_set_pos(o, CP_S(x), CP_S(y));
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(o, CP_S(4), 0);
     lv_obj_set_style_bg_color(o, c, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
@@ -2052,9 +2075,7 @@ lv_obj_t* cd_key(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, int ac
 {
     lv_obj_t* b = cd_box(p, x, y, w, h, kPanel);
     lv_obj_set_style_bg_color(b, kPress, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(b, kHead, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(b, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(b, 1, LV_STATE_FOCUS_KEY);
+    crosspad_gui::nav_focus_ring(b, kHead);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b, cd_ev, LV_EVENT_PRESSED, (void*)(intptr_t)((arg << 8) | act));
     if (s_overlayGroup) lv_group_add_obj(s_overlayGroup, b);
@@ -2064,10 +2085,10 @@ lv_obj_t* cd_key(lv_obj_t* p, int32_t x, int32_t y, int32_t w, int32_t h, int ac
 /// A key with a dim name and a value: "OCT 3". Returns the value.
 lv_obj_t* cd_field(int32_t x, int32_t w, const char* name, int act, lv_obj_t** key = nullptr)
 {
-    lv_obj_t* b = cd_key(s_overlay, x, 4, w, 22, act, 0);
+    lv_obj_t* b = cd_key(s_overlay, cx(x), 4, cw(x, w), 22, act, 0);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(b, 5, 0);
+    lv_obj_set_style_pad_column(b, CP_S(5), 0);
     cd_text(b, &lv_font_montserrat_10, kDim, name);
     if (key) *key = b;
     return cd_text(b, &lv_font_montserrat_14, kText, "");
@@ -2121,7 +2142,7 @@ void cd_show_strip()
         lv_obj_t* sl = s_cv.slot[j];
         if (!sl) continue;
         const int i = s_cv.page * kStripSlots + j;
-        lv_obj_set_style_border_width(sl, i == p.selected && i < p.count ? 2 : 0, 0);
+        lv_obj_set_style_border_width(sl, CP_S(i == p.selected && i < p.count ? 2 : 0), 0);
         lv_obj_add_flag(s_cv.slotBar[j], LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(sl, LV_OBJ_FLAG_CLICKABLE);
         if (i < p.count) {
@@ -2130,7 +2151,7 @@ void cd_show_strip()
             lv_label_set_text(s_cv.slotR[j], crosspad::chords::noteName(p.chords[i].root));
             lv_obj_set_style_text_color(s_cv.slotR[j], kText, 0);
             lv_label_set_text(s_cv.slotQ[j], crosspad::chords::qualityName(p.chords[i].quality));
-            lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, 4);
+            lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, CP_S(4));
             if (sounding) lv_obj_remove_flag(s_cv.slotBar[j], LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_set_style_bg_color(sl, kWell, 0);
@@ -2274,6 +2295,9 @@ void chord_open()
     lv_obj_set_style_pad_all(o, 0, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     s_cv = ChordView{};
+    lv_obj_update_layout(o);
+    s_cdW = cp_unscale(lv_obj_get_width(o));
+    s_cdDH = LV_MAX(0, cp_unscale(lv_obj_get_height(o)) - 200);
     s_cv.page = (uint8_t)(s_prog.selected / kStripSlots);
     s_cv.audition = lv_timer_create(cd_audition_off, kAuditionMs, nullptr);
     lv_timer_pause(s_cv.audition);
@@ -2285,7 +2309,7 @@ void chord_open()
     }
 
     // context row
-    s_cv.preset = cd_key(o, 4, 4, 86, 22, A_PRESET, 0);
+    s_cv.preset = cd_key(o, 4, 4, cw(4, 86), 22, A_PRESET, 0);
     s_cv.presetL = cd_text(s_cv.preset, &lv_font_montserrat_14, kText, "");
     lv_obj_center(s_cv.presetL);
     s_cv.octV   = cd_field(94, 48, "OCT", A_OCT);
@@ -2293,56 +2317,56 @@ void chord_open()
     s_cv.onV    = cd_field(242, 74, "CHORD", A_ON, &s_cv.onKey);
 
     // strip, roots, types: one box the presets take the place of
-    s_cv.pick = cd_box(o, 0, 28, 320, 146, kBg);
+    s_cv.pick = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.pick, 0, 0);
     for (int j = 0; j < kStripSlots; ++j) {
-        lv_obj_t* sl = cd_key(s_cv.pick, 4 + j * 35, 2, 32, 40, A_SLOT, j);
+        lv_obj_t* sl = cd_key(s_cv.pick, cx(4 + j * 35), 2, cw(4 + j * 35, 32), 40, A_SLOT, j);
         lv_obj_set_style_border_color(sl, kAccent, 0);
         lv_obj_set_style_clip_corner(sl, true, 0);
         s_cv.slotR[j] = cd_text(sl, &lv_font_montserrat_16, kText, "");
-        lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, 4);
+        lv_obj_align(s_cv.slotR[j], LV_ALIGN_TOP_MID, 0, CP_S(4));
         s_cv.slotQ[j] = cd_text(sl, &lv_font_montserrat_10, kZone0, "");
-        lv_obj_align(s_cv.slotQ[j], LV_ALIGN_TOP_MID, 0, 24);
-        s_cv.slotBar[j] = cd_box(sl, 0, 0, 32, 3, kMint);
+        lv_obj_align(s_cv.slotQ[j], LV_ALIGN_TOP_MID, 0, CP_S(24));
+        s_cv.slotBar[j] = cd_box(sl, 0, 0, cw(4 + j * 35, 32), 3, kMint);
         lv_obj_set_style_radius(s_cv.slotBar[j], 0, 0);
         s_cv.slot[j] = sl;
     }
-    lv_obj_t* pg = cd_key(s_cv.pick, 285, 2, 31, 40, A_PAGE, 0);
+    lv_obj_t* pg = cd_key(s_cv.pick, cx(285), 2, cw(285, 31), 40, A_PAGE, 0);
     s_cv.page1 = cd_text(pg, &lv_font_montserrat_14, kAccent, "1");
-    lv_obj_align(s_cv.page1, LV_ALIGN_TOP_MID, 0, 3);
+    lv_obj_align(s_cv.page1, LV_ALIGN_TOP_MID, 0, CP_S(3));
     s_cv.page2 = cd_text(pg, &lv_font_montserrat_14, kDim, "2");
-    lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, CP_S(-3));
     for (int i = 0; i < 7; ++i) {
-        s_cv.root[i] = cd_key(s_cv.pick, 4 + i * 39, 46, 36, 30, A_ROOT, i);
+        s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 28, A_ROOT, i);
         lv_obj_center(cd_text(s_cv.root[i], &lv_font_montserrat_16, kText, ch::noteName(kNatural[i])));
     }
-    s_cv.sharp = cd_key(s_cv.pick, 277, 46, 39, 30, A_SHARP, 0);
+    s_cv.sharp = cd_key(s_cv.pick, cx(277), 46, cw(277, 39), 28, A_SHARP, 0);
     lv_obj_center(cd_text(s_cv.sharp, &lv_font_montserrat_16, kText, "#"));
     for (int i = 0; i < ch::QualityCount; ++i) {
-        s_cv.type[i] = cd_key(s_cv.pick, 4 + (i % 5) * 63, 80 + (i / 5) * 34, 59, 30, A_TYPE, i);
+        s_cv.type[i] = cd_key(s_cv.pick, cx(4 + (i % 5) * 63), 78 + (i / 5) * 32, cw(4 + (i % 5) * 63, 59), 28, A_TYPE, i);
         lv_obj_center(cd_text(s_cv.type[i], &lv_font_montserrat_16, kText, ch::qualityName((uint8_t)i)));
     }
 
     // soft keys
     static const char* const kSoft[5] = {"INV 0", "ADD", "DEL", "< MOVE", "MOVE >"};
     for (int i = 0; i < 5; ++i) {
-        lv_obj_t* b = cd_key(o, 4 + i * 63, 176, 59, 30, A_SK, i);
+        lv_obj_t* b = cd_key(o, cx(4 + i * 63), 170 + s_cdDH, cw(4 + i * 63, 59), 28, A_SK, i);
         lv_obj_t* l = cd_text(b, &lv_font_montserrat_14, kText, kSoft[i]);
         lv_obj_center(l);
         if (!i) s_cv.invL = l;
     }
 
     // the presets, in the strip's and pickers' place; the soft keys stay
-    s_cv.presets = cd_box(o, 0, 28, 320, 146, kBg);
+    s_cv.presets = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.presets, 0, 0);
     for (uint8_t i = 0; i < ch::presetCount() && i < 16; ++i) {
-        lv_obj_t* b = cd_key(s_cv.presets, 4 + (i % 4) * 79, 2 + (i / 4) * 48, 75, 44, A_LOAD, i);
+        lv_obj_t* b = cd_key(s_cv.presets, cx(4 + (i % 4) * 79), 2 + (i / 4) * 48, cw(4 + (i % 4) * 79, 75), 44, A_LOAD, i);
         lv_obj_t* n = cd_text(b, &lv_font_montserrat_14, kText, ch::presetName((int8_t)i));
-        lv_obj_align(n, LV_ALIGN_CENTER, 0, -7);
+        lv_obj_align(n, LV_ALIGN_CENTER, 0, CP_S(-7));
         char pv[24];
         ch::presetPreview(i, pv, sizeof(pv));
         lv_obj_t* v = cd_text(b, &lv_font_montserrat_10, kDim, pv);
-        lv_obj_align(v, LV_ALIGN_CENTER, 0, 9);
+        lv_obj_align(v, LV_ALIGN_CENTER, 0, CP_S(9));
         s_cv.presetKey[i] = b;
     }
     cd_presets(false);
@@ -2378,7 +2402,7 @@ void show_key_strip()
         const bool in   = (played & (1u << pc)) != 0;
         const bool root = (pc == s_key);
         lv_obj_set_style_bg_color(c, in ? kAccent : (kBlackKey[pc] ? kInk : kPanel), 0);
-        lv_obj_set_style_border_width(c, root ? 2 : 0, 0);
+        lv_obj_set_style_border_width(c, CP_S(root ? 2 : 0), 0);
         lv_obj_set_style_border_color(c, kText, 0);
         lv_obj_t* l = lv_obj_get_child(c, 0);
         if (l) {
@@ -2394,13 +2418,13 @@ void show_key_strip()
 void build_key_strip()
 {
     lv_obj_t* row = make_row(s_overlay, 30);
-    lv_obj_set_style_pad_column(row, 2, 0);
+    lv_obj_set_style_pad_column(row, CP_S(2), 0);
     for (int pc = 0; pc < 12; ++pc) {
         lv_obj_t* c = lv_obj_create(row);
         lv_obj_remove_style_all(c);
         lv_obj_set_flex_grow(c, 1);
         lv_obj_set_height(c, LV_PCT(100));
-        lv_obj_set_style_radius(c, 3, 0);
+        lv_obj_set_style_radius(c, CP_S(3), 0);
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
         lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_t* l = lv_label_create(c);
@@ -2675,11 +2699,7 @@ void tick_cb(lv_timer_t*)
 
 lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 {
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop) s_prevEncGroup = lv_indev_get_group(indev_encoderTop);
-    if (!s_encGroup) s_encGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_encGroup);
-#endif
+    s_encGroup = crosspad_gui::nav_group_open();
     lv_group_t* g = s_encGroup;
 
     s_root = lv_obj_create(parent);
@@ -2693,14 +2713,24 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     /* Absolute positions in the design's screen coordinates; PP_Y shifts them
      * into the root, which begins under the transport bar. */
-    auto place = [](lv_obj_t* o, int32_t x, int32_t y) { if (o) lv_obj_set_pos(o, x, y); return o; };
+    auto place = [](lv_obj_t* o, int32_t x, int32_t y) { if (o) lv_obj_set_pos(o, CP_S(x), CP_S(y)); return o; };
+
+    /* An area larger than the design's 320 x 200 (the simulator's 16:9
+     * fullscreen): the design's x and widths are stretched by the width, the
+     * pads and the picture take the extra height, the keys stay at the
+     * bottom. sx/sw are the identity on the design's area. */
+    lv_obj_update_layout(parent);
+    const int32_t areaW = LV_MAX(320, cp_unscale(lv_obj_get_content_width(parent)));
+    const int32_t dH = LV_MAX(0, cp_unscale(lv_obj_get_content_height(parent)) - 200);
+    auto sx = [areaW](int32_t x) { return x * areaW / 320; };
+    auto sw = [&sx](int32_t x, int32_t w) { return sx(x + w) - sx(x); };
 
     /* ── context row: the instrument, then what the pads are set to ──────
      * The instrument is the one thing here that leads somewhere (the sample
      * window); the other three are fields, because the keys at the foot are
      * what changes them and two controls for one value is one too many. */
-    s_nameBtn = make_button(s_root, 118, "", sample_cb, g);
-    lv_obj_set_height(s_nameBtn, 22);
+    s_nameBtn = make_button(s_root, sw(6, 118), "", sample_cb, g);
+    lv_obj_set_height(s_nameBtn, CP_S(22));
     place(s_nameBtn, 6, PP_Y(35));
     lv_obj_set_style_text_color(lv_obj_get_child(s_nameBtn, 0), kZone0, 0);
     {
@@ -2708,15 +2738,15 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
          * name ("GUITAR Slap Low") onto a second line out of the button. */
         lv_obj_t* l = lv_obj_get_child(s_nameBtn, 0);
         lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(l, 106, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+        lv_obj_set_size(l, CP_S(sw(6, 118) - 12), CP_S(cp_unscale(lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)))));
     }
 
     auto field = [&](int32_t x, int32_t w) {
         lv_obj_t* f = lv_obj_create(s_root);
         lv_obj_remove_style_all(f);
-        lv_obj_set_pos(f, x, PP_Y(35));
-        lv_obj_set_size(f, w, 22);
-        lv_obj_set_style_radius(f, 4, 0);
+        lv_obj_set_pos(f, CP_S(x), CP_S(PP_Y(35)));
+        lv_obj_set_size(f, CP_S(w), CP_S(22));
+        lv_obj_set_style_radius(f, CP_S(4), 0);
         lv_obj_set_style_bg_color(f, kPanel, 0);
         lv_obj_set_style_bg_opa(f, LV_OPA_COVER, 0);
         lv_obj_remove_flag(f, LV_OBJ_FLAG_SCROLLABLE);
@@ -2728,11 +2758,11 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
         lv_obj_center(l);
         return l;
     };
-    s_scaleBtn = make_button(s_root, 56, "", scale_cb, g);
-    lv_obj_set_height(s_scaleBtn, 22);
-    place(s_scaleBtn, 128, PP_Y(35));
-    s_octField   = field(188, 48);
-    s_chordField = field(240, 74);
+    s_scaleBtn = make_button(s_root, sw(128, 56), "", scale_cb, g);
+    lv_obj_set_height(s_scaleBtn, CP_S(22));
+    place(s_scaleBtn, sx(128), PP_Y(35));
+    s_octField   = field(sx(188), sw(188, 48));
+    s_chordField = field(sx(240), sw(240, 74));
 
     load_chords();
     /* A map someone else published since -- the open song's, which keeps the
@@ -2756,18 +2786,20 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     /* ── the pads, bottom left first ─────────────────────────────────────
      * 150 px of the 320, so the right half can say what the left one is
      * playing: four columns of 36 and four rows of 33, 2 px apart. */
-    constexpr int32_t kCellW = 36, kCellH = 33, kCellGap = 2;
+    constexpr int32_t kCellGap = 2;
+    const int32_t kCellW = (sw(6, 150) - 3 * kCellGap) / 4;   // 36 on the design
+    const int32_t kCellH = 33 + dH / 4;
     for (uint8_t pad = 0; pad < kPads; ++pad) {
         lv_obj_t* c = lv_obj_create(s_root);
         lv_obj_remove_style_all(c);
-        lv_obj_set_size(c, kCellW, kCellH);
+        lv_obj_set_size(c, CP_S(kCellW), CP_S(kCellH));
         place(c, 6 + (pad % 4) * (kCellW + kCellGap),
               PP_Y(62) + (3 - pad / 4) * (kCellH + kCellGap));
         lv_obj_set_style_bg_color(c, kPanel, 0);
         lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(c, 6, 0);
+        lv_obj_set_style_radius(c, CP_S(6), 0);
         lv_obj_set_style_border_side(c, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_width(c, 3, 0);
+        lv_obj_set_style_border_width(c, CP_S(3), 0);
         lv_obj_set_style_border_color(c, kPanel, 0);
         lv_obj_set_style_text_color(c, kText, 0);
         lv_obj_set_style_text_font(c, &lv_font_montserrat_14, 0);
@@ -2782,8 +2814,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     /* ── the right panel: what is sounding, and out of what ──────────────*/
     s_noteLbl = lv_label_create(s_root);
-    place(s_noteLbl, 162, PP_Y(63));
-    lv_obj_set_width(s_noteLbl, 152);
+    const int32_t rx = sx(162), rw = sw(162, 152);
+    place(s_noteLbl, rx, PP_Y(63));
+    lv_obj_set_width(s_noteLbl, CP_S(rw));
     lv_obj_set_style_text_font(s_noteLbl, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_noteLbl, kText, 0);
     lv_label_set_long_mode(s_noteLbl, LV_LABEL_LONG_CLIP);
@@ -2791,9 +2824,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
     s_waveBox = lv_obj_create(s_root);
     lv_obj_remove_style_all(s_waveBox);
-    place(s_waveBox, 162, PP_Y(82));
-    lv_obj_set_size(s_waveBox, 152, 58);
-    lv_obj_set_style_radius(s_waveBox, 4, 0);
+    place(s_waveBox, rx, PP_Y(82));
+    lv_obj_set_size(s_waveBox, CP_S(rw), CP_S(58 + dH));
+    lv_obj_set_style_radius(s_waveBox, CP_S(4), 0);
     lv_obj_set_style_bg_color(s_waveBox, kWaveBg, 0);
     lv_obj_set_style_bg_opa(s_waveBox, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_waveBox, LV_OBJ_FLAG_SCROLLABLE);
@@ -2801,16 +2834,16 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     lv_obj_add_event_cb(s_waveBox, wave_draw_cb, LV_EVENT_DRAW_MAIN_END, nullptr);
 
     s_envLbl = lv_label_create(s_root);
-    place(s_envLbl, 162, PP_Y(144));
-    lv_obj_set_width(s_envLbl, 152);
+    place(s_envLbl, rx, PP_Y(144) + dH);
+    lv_obj_set_width(s_envLbl, CP_S(rw));
     lv_obj_set_style_text_font(s_envLbl, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_envLbl, kZone0, 0);
     lv_label_set_long_mode(s_envLbl, LV_LABEL_LONG_CLIP);
     lv_label_set_text(s_envLbl, "");
 
     s_range = lv_label_create(s_root);
-    place(s_range, 162, PP_Y(158));
-    lv_obj_set_width(s_range, 152);
+    place(s_range, rx, PP_Y(158) + dH);
+    lv_obj_set_width(s_range, CP_S(rw));
     lv_obj_set_style_text_font(s_range, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_range, kDim, 0);
     lv_label_set_long_mode(s_range, LV_LABEL_LONG_CLIP);
@@ -2819,8 +2852,8 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
     /* The level: turned, because it is set by ear while the pads are played
      * and a key would need a second one to come back down. */
     s_volBtn = lv_CreateEditableButton(s_root);
-    style_button(s_volBtn, 152, 22);
-    place(s_volBtn, 162, PP_Y(174));
+    style_button(s_volBtn, rw, 22);
+    place(s_volBtn, rx, PP_Y(174) + dH);
     lv_obj_add_event_cb(s_volBtn, volume_cb, LV_EVENT_KEY, nullptr);
     lv_obj_add_event_cb(s_volBtn, volume_cb, LV_EVENT_CLICKED, nullptr);
     add_label(s_volBtn, "");
@@ -2839,9 +2872,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
             { "EDIT " LV_SYMBOL_RIGHT, edit_cb, nullptr },
         };
         for (int i = 0; i < 5; ++i) {
-            lv_obj_t* b = make_button(s_root, 58, keys[i].text, keys[i].cb, g, keys[i].ud);
-            lv_obj_set_height(b, 28);
-            place(b, 6 + i * 62, PP_Y(204));
+            lv_obj_t* b = make_button(s_root, sw(6 + i * 62, 58), keys[i].text, keys[i].cb, g, keys[i].ud);
+            lv_obj_set_height(b, CP_S(28));
+            place(b, sx(6 + i * 62), PP_Y(204) + dH);
         }
     }
 
@@ -2890,18 +2923,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
                 auto* se = crosspad::getPlatformServices().songEngine;
                 crosspad::transportClaim(&crosspad::songTransport(), !(se && se->playing()));
             }
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop) {
-                lv_group_t* want = s_overlayGroup ? s_overlayGroup : s_encGroup;
-                if (want) lv_indev_set_group(indev_encoderTop, want);
-            }
-#endif
         });
         app->setOnHide([](lv_obj_t*) {
             if (s_timer) lv_timer_pause(s_timer);
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-#endif
         });
     }
     return s_root;
@@ -2939,15 +2963,8 @@ void PitchPlay_destroy(lv_obj_t* root)
     s_turnField = s_fineField = -1;
     s_viewA = s_viewB = s_waveHasA = s_waveHasB = 0;
     s_liveWanted = s_zonesMoved = false;
-#ifdef ROM_USE_ENCODER
-    if (s_overlayGroup) { lv_group_delete(s_overlayGroup); s_overlayGroup = nullptr; }
-    if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-    if (s_encGroup) {
-        lv_group_delete(s_encGroup);
-        s_encGroup = nullptr;
-    }
-    s_prevEncGroup = nullptr;
-#endif
+    crosspad_gui::nav_group_close(s_overlayGroup);
+    crosspad_gui::nav_group_close(s_encGroup);
     s_root = s_range = s_volBtn = s_scaleBtn = nullptr;
     s_nameBtn = s_octField = s_chordField = nullptr;
     s_noteLbl = s_waveBox = s_envLbl = nullptr;
