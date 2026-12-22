@@ -36,6 +36,7 @@
 #include "crosspad-pitchplay/PitchPlayApp.hpp"
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/design/cp_style.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #if __has_include("pc_stubs/PcApp.hpp")
   #include "pc_stubs/PcApp.hpp"
@@ -85,13 +86,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-#ifdef ESP_PLATFORM
-extern "C" {
-  extern lv_indev_t* indev_encoderTop;
-}
-#define ROM_USE_ENCODER 1
-#endif
 
 namespace {
 
@@ -177,7 +171,6 @@ PP_SLOW_BSS lv_obj_t* s_keyCell[12];   ///< the scale strip, one per pitch class
 lv_obj_t* s_nameArea = nullptr;
 lv_timer_t* s_timer = nullptr;
 lv_group_t* s_encGroup = nullptr;
-lv_group_t* s_prevEncGroup = nullptr;
 lv_group_t* s_overlayGroup = nullptr;
 crosspad::SubscriptionHandle s_noteOnSub = nullptr;
 crosspad::SubscriptionHandle s_noteOffSub = nullptr;
@@ -1119,11 +1112,7 @@ void close_overlay()
 {
     if (!s_overlay) return;
     if (s_ov == Overlay::Chord) cd_close();
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop && s_encGroup) lv_indev_set_group(indev_encoderTop, s_encGroup);
-    lv_group_delete_deferred(s_overlayGroup);     // the click that closed it is still being read
-#endif
-    s_overlayGroup = nullptr;
+    crosspad_gui::nav_group_close(s_overlayGroup);
     lv_obj_delete_async(s_overlay);
     s_overlay = s_zoneList = s_rootLabel = s_nameArea = nullptr;
     for (auto& v : s_scaleVal) v = nullptr;   // children of the overlay, gone with it
@@ -1148,10 +1137,7 @@ lv_obj_t* open_overlay(Overlay kind)
     lv_obj_set_style_pad_row(s_overlay, CP_S(4), 0);
     lv_obj_set_flex_flow(s_overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_text_color(s_overlay, kText, 0);
-#ifdef ROM_USE_ENCODER
-    s_overlayGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_overlayGroup);
-#endif
+    s_overlayGroup = crosspad_gui::nav_group_open();
     return s_overlay;
 }
 
@@ -2336,7 +2322,7 @@ void chord_open()
     s_cv.onV    = cd_field(242, 74, "CHORD", A_ON, &s_cv.onKey);
 
     // strip, roots, types: one box the presets take the place of
-    s_cv.pick = cd_box(o, 0, 28, cx(320), 146 + s_cdDH, kBg);
+    s_cv.pick = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.pick, 0, 0);
     for (int j = 0; j < kStripSlots; ++j) {
         lv_obj_t* sl = cd_key(s_cv.pick, cx(4 + j * 35), 2, cw(4 + j * 35, 32), 40, A_SLOT, j);
@@ -2356,27 +2342,27 @@ void chord_open()
     s_cv.page2 = cd_text(pg, &lv_font_montserrat_14, kDim, "2");
     lv_obj_align(s_cv.page2, LV_ALIGN_BOTTOM_MID, 0, CP_S(-3));
     for (int i = 0; i < 7; ++i) {
-        s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 30, A_ROOT, i);
+        s_cv.root[i] = cd_key(s_cv.pick, cx(4 + i * 39), 46, cw(4 + i * 39, 36), 28, A_ROOT, i);
         lv_obj_center(cd_text(s_cv.root[i], &lv_font_montserrat_16, kText, ch::noteName(kNatural[i])));
     }
-    s_cv.sharp = cd_key(s_cv.pick, cx(277), 46, cw(277, 39), 30, A_SHARP, 0);
+    s_cv.sharp = cd_key(s_cv.pick, cx(277), 46, cw(277, 39), 28, A_SHARP, 0);
     lv_obj_center(cd_text(s_cv.sharp, &lv_font_montserrat_16, kText, "#"));
     for (int i = 0; i < ch::QualityCount; ++i) {
-        s_cv.type[i] = cd_key(s_cv.pick, cx(4 + (i % 5) * 63), 80 + (i / 5) * 34, cw(4 + (i % 5) * 63, 59), 30, A_TYPE, i);
+        s_cv.type[i] = cd_key(s_cv.pick, cx(4 + (i % 5) * 63), 78 + (i / 5) * 32, cw(4 + (i % 5) * 63, 59), 28, A_TYPE, i);
         lv_obj_center(cd_text(s_cv.type[i], &lv_font_montserrat_16, kText, ch::qualityName((uint8_t)i)));
     }
 
     // soft keys
     static const char* const kSoft[5] = {"INV 0", "ADD", "DEL", "< MOVE", "MOVE >"};
     for (int i = 0; i < 5; ++i) {
-        lv_obj_t* b = cd_key(o, cx(4 + i * 63), 176 + s_cdDH, cw(4 + i * 63, 59), 30, A_SK, i);
+        lv_obj_t* b = cd_key(o, cx(4 + i * 63), 170 + s_cdDH, cw(4 + i * 63, 59), 28, A_SK, i);
         lv_obj_t* l = cd_text(b, &lv_font_montserrat_14, kText, kSoft[i]);
         lv_obj_center(l);
         if (!i) s_cv.invL = l;
     }
 
     // the presets, in the strip's and pickers' place; the soft keys stay
-    s_cv.presets = cd_box(o, 0, 28, cx(320), 146 + s_cdDH, kBg);
+    s_cv.presets = cd_box(o, 0, 28, cx(320), 142 + s_cdDH, kBg);
     lv_obj_set_style_radius(s_cv.presets, 0, 0);
     for (uint8_t i = 0; i < ch::presetCount() && i < 16; ++i) {
         lv_obj_t* b = cd_key(s_cv.presets, cx(4 + (i % 4) * 79), 2 + (i / 4) * 48, cw(4 + (i % 4) * 79, 75), 44, A_LOAD, i);
@@ -2718,11 +2704,7 @@ void tick_cb(lv_timer_t*)
 
 lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 {
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop) s_prevEncGroup = lv_indev_get_group(indev_encoderTop);
-    if (!s_encGroup) s_encGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_encGroup);
-#endif
+    s_encGroup = crosspad_gui::nav_group_open();
     lv_group_t* g = s_encGroup;
 
     s_root = lv_obj_create(parent);
@@ -2946,18 +2928,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
                 auto* se = crosspad::getPlatformServices().songEngine;
                 crosspad::transportClaim(&crosspad::songTransport(), !(se && se->playing()));
             }
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop) {
-                lv_group_t* want = s_overlayGroup ? s_overlayGroup : s_encGroup;
-                if (want) lv_indev_set_group(indev_encoderTop, want);
-            }
-#endif
         });
         app->setOnHide([](lv_obj_t*) {
             if (s_timer) lv_timer_pause(s_timer);
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-#endif
         });
     }
     return s_root;
@@ -2995,15 +2968,8 @@ void PitchPlay_destroy(lv_obj_t* root)
     s_turnField = s_fineField = -1;
     s_viewA = s_viewB = s_waveHasA = s_waveHasB = 0;
     s_liveWanted = s_zonesMoved = false;
-#ifdef ROM_USE_ENCODER
-    if (s_overlayGroup) { lv_group_delete(s_overlayGroup); s_overlayGroup = nullptr; }
-    if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-    if (s_encGroup) {
-        lv_group_delete(s_encGroup);
-        s_encGroup = nullptr;
-    }
-    s_prevEncGroup = nullptr;
-#endif
+    crosspad_gui::nav_group_close(s_overlayGroup);
+    crosspad_gui::nav_group_close(s_encGroup);
     s_root = s_range = s_volBtn = s_scaleBtn = nullptr;
     s_nameBtn = s_octField = s_chordField = nullptr;
     s_noteLbl = s_waveBox = s_envLbl = nullptr;
