@@ -35,6 +35,7 @@
 
 #include "crosspad-pitchplay/PitchPlayApp.hpp"
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/design/cp_style.h"
 
 #if __has_include("pc_stubs/PcApp.hpp")
   #include "pc_stubs/PcApp.hpp"
@@ -829,11 +830,11 @@ void show_note()
 {
     if (!s_noteLbl) return;
     const uint8_t n = s_lastNote.load(), v = s_lastVel.load();
-    if (!v) { lv_label_set_text(s_noteLbl, "--"); return; }
+    if (!v) { cp_label_text(s_noteLbl, "--"); return; }
     char name[8], buf[24];
     note_name(n, name, sizeof(name));
     std::snprintf(buf, sizeof(buf), "%s  -  vel %u", name, (unsigned)v);
-    lv_label_set_text(s_noteLbl, buf);
+    cp_label_text(s_noteLbl, buf);
 }
 
 /// The envelope, from the spec. The design's third field is GLIDE; the
