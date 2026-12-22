@@ -35,6 +35,7 @@
 
 #include "crosspad-pitchplay/PitchPlayApp.hpp"
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #if __has_include("pc_stubs/PcApp.hpp")
   #include "pc_stubs/PcApp.hpp"
@@ -84,13 +85,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-#ifdef ESP_PLATFORM
-extern "C" {
-  extern lv_indev_t* indev_encoderTop;
-}
-#define ROM_USE_ENCODER 1
-#endif
 
 namespace {
 
@@ -176,7 +170,6 @@ PP_SLOW_BSS lv_obj_t* s_keyCell[12];   ///< the scale strip, one per pitch class
 lv_obj_t* s_nameArea = nullptr;
 lv_timer_t* s_timer = nullptr;
 lv_group_t* s_encGroup = nullptr;
-lv_group_t* s_prevEncGroup = nullptr;
 lv_group_t* s_overlayGroup = nullptr;
 crosspad::SubscriptionHandle s_noteOnSub = nullptr;
 crosspad::SubscriptionHandle s_noteOffSub = nullptr;
@@ -1118,11 +1111,7 @@ void close_overlay()
 {
     if (!s_overlay) return;
     if (s_ov == Overlay::Chord) cd_close();
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop && s_encGroup) lv_indev_set_group(indev_encoderTop, s_encGroup);
-    lv_group_delete_deferred(s_overlayGroup);     // the click that closed it is still being read
-#endif
-    s_overlayGroup = nullptr;
+    crosspad_gui::nav_group_close(s_overlayGroup);
     lv_obj_delete_async(s_overlay);
     s_overlay = s_zoneList = s_rootLabel = s_nameArea = nullptr;
     for (auto& v : s_scaleVal) v = nullptr;   // children of the overlay, gone with it
@@ -1147,10 +1136,7 @@ lv_obj_t* open_overlay(Overlay kind)
     lv_obj_set_style_pad_row(s_overlay, CP_S(4), 0);
     lv_obj_set_flex_flow(s_overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_text_color(s_overlay, kText, 0);
-#ifdef ROM_USE_ENCODER
-    s_overlayGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_overlayGroup);
-#endif
+    s_overlayGroup = crosspad_gui::nav_group_open();
     return s_overlay;
 }
 
@@ -2717,11 +2703,7 @@ void tick_cb(lv_timer_t*)
 
 lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 {
-#ifdef ROM_USE_ENCODER
-    if (indev_encoderTop) s_prevEncGroup = lv_indev_get_group(indev_encoderTop);
-    if (!s_encGroup) s_encGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_encGroup);
-#endif
+    s_encGroup = crosspad_gui::nav_group_open();
     lv_group_t* g = s_encGroup;
 
     s_root = lv_obj_create(parent);
@@ -2945,18 +2927,9 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
                 auto* se = crosspad::getPlatformServices().songEngine;
                 crosspad::transportClaim(&crosspad::songTransport(), !(se && se->playing()));
             }
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop) {
-                lv_group_t* want = s_overlayGroup ? s_overlayGroup : s_encGroup;
-                if (want) lv_indev_set_group(indev_encoderTop, want);
-            }
-#endif
         });
         app->setOnHide([](lv_obj_t*) {
             if (s_timer) lv_timer_pause(s_timer);
-#ifdef ROM_USE_ENCODER
-            if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-#endif
         });
     }
     return s_root;
@@ -2994,15 +2967,8 @@ void PitchPlay_destroy(lv_obj_t* root)
     s_turnField = s_fineField = -1;
     s_viewA = s_viewB = s_waveHasA = s_waveHasB = 0;
     s_liveWanted = s_zonesMoved = false;
-#ifdef ROM_USE_ENCODER
-    if (s_overlayGroup) { lv_group_delete(s_overlayGroup); s_overlayGroup = nullptr; }
-    if (indev_encoderTop && s_prevEncGroup) lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-    if (s_encGroup) {
-        lv_group_delete(s_encGroup);
-        s_encGroup = nullptr;
-    }
-    s_prevEncGroup = nullptr;
-#endif
+    crosspad_gui::nav_group_close(s_overlayGroup);
+    crosspad_gui::nav_group_close(s_encGroup);
     s_root = s_range = s_volBtn = s_scaleBtn = nullptr;
     s_nameBtn = s_octField = s_chordField = nullptr;
     s_noteLbl = s_waveBox = s_envLbl = nullptr;
