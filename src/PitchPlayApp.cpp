@@ -74,6 +74,7 @@
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/components/encoder_accel.h"
 #include "crosspad-gui/components/file_explorer.h"
+#include "crosspad-gui/twin/place.h"
 #include "crosspad-gui/components/wave_shape.h"
 
 #include "lvgl.h"
@@ -190,6 +191,7 @@ bool     s_liveWanted = false;
 uint32_t s_liveAt = 0;
 bool     s_zonesMoved = false;
 constexpr uint32_t kLiveMs = 150;
+bool    s_quiet = false;       // the load under way is of what another CrossPad has: its toasts were there
 bool    s_saveEdits = false;   // the build under way is of edits: saved to the instrument's file once played
 Wait    s_wait = Wait::None;
 Listing s_listing = Listing::None;
@@ -806,7 +808,7 @@ void show_name()
 /// tick.
 void show_info(const char* text = nullptr)
 {
-    if (!text || !*text) return;
+    if (!text || !*text || s_quiet) return;
     static char last[128] = {};
     if (std::strncmp(last, text, sizeof(last)) == 0) return;
     std::snprintf(last, sizeof(last), "%s", text);
@@ -2519,6 +2521,7 @@ void take_host()
     if (state == crosspad::IInstrumentHost::State::Busy) return;
     const Wait was = s_wait;
     s_wait = Wait::None;
+    struct Loud { ~Loud() { s_quiet = false; } } loud;
     const std::string msg = h->message();
     if (state == crosspad::IInstrumentHost::State::Failed) {
         if (was == Wait::Load) s_playable.store(false);
@@ -2693,6 +2696,190 @@ void tick_cb(lv_timer_t*)
     show_lit();
     cd_take_pad();
     if (s_ov == Overlay::Chord && s_lit.load() != s_cv.drawnLit) cd_show_strip();
+}
+
+/// Where this screen is, for a computer that shows it (twin/place.h). The
+/// zones of an instrument that has no file yet are not all said, only the
+/// first and the one selected in EDIT.
+void place(crosspad_gui::Place& p)
+{
+    namespace ch = crosspad::chords;
+    enum { kNone, kFile, kSample };
+    constexpr int32_t kFrames = 0x0FFFFFFF;
+
+    const crosspad_gui::FileExplorerPlace explorer(p);
+    bool forZone = s_browseForZone;
+    p.flag(forZone);
+    if (explorer.isOpen()) {
+        if (!p.arrived()) return;
+        s_browseForZone = forZone;
+        explorer.show(p, [] { open_browser(s_browseForZone); });
+        return;
+    }
+
+    // what the pads play
+    int oct = s_oct, key = s_key, scale = s_scale, transpose = s_transpose, volume = s_volume;
+    bool chords = s_chordsOn;
+    ch::Progression prog = s_prog;
+    p.num(oct, -2, 4);
+    p.num(key, 0, 11);
+    p.num(scale, 0, (int)crosspad::MusicTheory::scaleCount() - 1);
+    p.num(transpose, -12, 12);
+    p.num(volume, 0, 100);
+    p.flag(chords);
+    p.num(prog.preset, -1, (int)ch::presetCount() - 1);
+    p.flag(prog.edited);
+    p.num(prog.voicing, 0, ch::VoicingCount - 1);
+    p.num(prog.count, 1, ch::kMaxChords);
+    p.num(prog.selected, 0, ch::kMaxChords - 1);
+    constexpr int kInversions = ch::kMaxNotes, kChords = 12 * ch::QualityCount * kInversions;
+    for (int i = 0; i < prog.count && i < ch::kMaxChords; i += 2) {      // two in three bytes
+        const ch::Chord &a = prog.chords[i], &b = prog.chords[i + 1];
+        auto pack = [](const ch::Chord& c) { return (c.root * ch::QualityCount + c.quality) * kInversions + c.inversion; };
+        int two = pack(a) + (i + 1 < prog.count ? pack(b) : 0) * kChords;
+        p.num(two, 0, kChords * kChords - 1);
+        for (int k = i; k < i + 2; ++k, two /= kChords) {
+            const int c = two % kChords;
+            prog.chords[k] = {(uint8_t)(c / kInversions / ch::QualityCount), (uint8_t)(c / kInversions % ch::QualityCount),
+                              (uint8_t)(c % kInversions)};
+        }
+    }
+    int note = s_lastNote.load(), vel = s_lastVel.load();
+    p.num(note, 0, 127);
+    p.num(vel, 0, 127);
+
+    // the instrument: a file's, or one sample
+    auto& zones = s_spec.instrument.zones;
+    int kind = !s_haveSpec ? kNone : s_spec.path.empty() ? kSample : kFile;
+    std::string file = kind == kFile ? s_spec.path : kind == kSample && !zones.empty() ? zones[0].sample : "";
+    std::string name = s_spec.name;
+    bool dirty = s_dirty;
+    p.num(kind, kNone, kSample);
+    p.path(file);
+    if (kind == kSample) p.text(name, 32);
+    p.flag(dirty);
+
+    // the window over it
+    Overlay ov = s_ov;
+    int zone = s_zoneSel;
+    p.num(ov, 0, (int)Overlay::Sample);
+    p.num(zone, -1, (int)crosspad::kInstrumentMaxZones - 1);
+    int root = 0, from = 0, to = 0, start = 0, fade = 0, turn = s_turnField, fine = s_fineField;
+    int chordPage = s_cv.page;
+    bool presets = s_cv.presets && !lv_obj_has_flag(s_cv.presets, LV_OBJ_FLAG_HIDDEN);
+    int listPage = (int)(s_samplePage / kPageRows), entries = (int)s_entries.size();
+    std::string typed = s_nameArea ? lv_textarea_get_text(s_nameArea) : "", group = s_sampleGroup;
+    if (ov == Overlay::Edit) {
+        if (zone >= 0 && zone < (int)zones.size()) {
+            const auto& z = zones[zone];
+            root = z.root < 0 ? 0 : (int)std::lround(z.root) + 1;
+            from = (int)z.loopStart; to = (int)z.loopEnd; start = (int)z.start; fade = (int)z.loopXfade;
+        }
+        p.num(root, 0, 128);
+        p.num(from, 0, kFrames);
+        p.num(to, 0, kFrames);
+        p.num(start, 0, kFrames);
+        p.num(fade, 0, kFrames);
+        p.num(turn, -1, kFieldXfade);
+        p.num(fine, -1, kFieldXfade);
+    } else if (ov == Overlay::Name) {
+        p.text(typed, 32);
+    } else if (ov == Overlay::Chord) {
+        p.num(chordPage, 0, 1);
+        p.flag(presets);
+    } else if (ov == Overlay::Sample) {
+        p.num(entries, 0, 9999);
+        p.num(listPage, 0, 99);
+        p.text(group, sizeof(s_sampleGroup) - 1);
+    }
+    if (!p.arrived()) return;
+
+    explorer.show(p, nullptr);
+    if (!ch::valid(prog)) return p.later();
+    s_oct = oct; s_key = key; s_scale = scale; s_transpose = transpose;
+    s_prog = prog;
+    s_chordsOn = chords;
+    s_lastNote.store((uint8_t)note);
+    s_lastVel.store((uint8_t)vel);
+    if (volume != s_volume) { s_volume = (uint8_t)volume; apply_volume(); show_volume(); }
+    rebuild_pads();
+    show_pads();
+    show_leds();
+
+    if (s_wait != Wait::None) return p.later();
+    const int have = !s_haveSpec ? kNone : s_spec.path.empty() ? kSample : kFile;
+    const std::string first = have == kFile ? s_spec.path : have == kSample && !zones.empty() ? zones[0].sample : "";
+    if (kind != have || crosspad::live::clipped(first, 70) != crosspad::live::clipped(file, 70)) {
+        close_overlay();
+        if (kind == kNone || file.empty()) {
+            s_spec = crosspad::KitInfo();
+            s_spec.name = name;
+            s_spec.engine = crosspad::KitEngine::Pitched;
+            s_haveSpec = kind != kNone;
+            s_playable.store(false);
+            show_pads();
+            show_name();
+        } else {
+            s_quiet = true;
+            if (kind == kFile) open_instrument(file);
+            else open_sample(file, name);
+            s_followRoot = false;                 // the key and the octave are the CrossPad's
+            return p.later();
+        }
+    }
+    if (kind == kSample) s_spec.name = name;
+    s_dirty = dirty;
+    show_name();
+
+    if (ov != s_ov) {
+        close_overlay();
+        if (ov == Overlay::Name) save_cb(nullptr);
+        if (ov == Overlay::Scale) scale_cb(nullptr);
+        if (ov == Overlay::Chord) chord_open();
+    }
+    if (zone >= (int)zones.size() && ov == Overlay::Edit) return p.later();
+    s_zoneSel = zone;
+    switch (ov) {
+    case Overlay::Edit:
+        if (zone >= 0) {
+            auto& z = zones[zone];
+            if ((z.root < 0 ? 0 : (int)std::lround(z.root) + 1) != root) z.root = (float)(root - 1);
+            z.loopStart = (uint32_t)from; z.loopEnd = (uint32_t)to; z.start = (uint32_t)start; z.loopXfade = (uint32_t)fade;
+        }
+        if (s_ov != Overlay::Edit) open_edit();
+        else show_zones();
+        s_fineField = fine;
+        s_turnField = turn;
+        if (turn >= 0) {
+            lv_obj_t* label = turn == kFieldLoopStart ? s_loopLabel : turn == kFieldLoopEnd ? s_loopEndLabel : s_startLabel;
+            if (!is_frame_field(turn) || !label) { s_turnField = s_fineField = -1; break; }
+            lv_group_focus_obj(lv_obj_get_parent(label));
+            lv_group_set_editing(s_overlayGroup, true);
+            if (fine >= 0) zoom_on(field_point(fine));
+        }
+        break;
+    case Overlay::Name:
+        if (s_nameArea) lv_textarea_set_text(s_nameArea, typed.c_str());
+        break;
+    case Overlay::Chord:
+        if (s_chordsOn != chords) { s_chordsOn = chords; rebuild_pads(); show_pads(); show_leds(); }
+        s_cv.page = (uint8_t)chordPage;
+        cd_presets(presets);
+        cd_show();
+        break;
+    case Overlay::Sample:
+        if (s_ov == Overlay::Sample && group == s_sampleGroup && s_samplePage == listPage * kPageRows) {
+            /* Listed before the card's files were known here: once more. */
+            if (entries != (int)s_entries.size() && s_listing == Listing::None) request_listing();
+            break;
+        }
+        std::snprintf(s_sampleGroup, sizeof(s_sampleGroup), "%s", group.c_str());
+        s_samplePage = listPage * kPageRows;
+        open_sample_window();
+        if (s_listing == Listing::None) fill_dropdown();
+        break;
+    default: break;
+    }
 }
 
 } // namespace
@@ -2908,6 +3095,7 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
      * which sound, and everything else on the screen is set against it. */
     if (g && s_nameBtn) lv_group_focus_obj(s_nameBtn);
     s_timer = lv_timer_create(tick_cb, kTickMs, nullptr);
+    crosspad_gui::Place::set(::place);
 
     if (app) {
         app->setOnBack(back_handler);
@@ -2933,6 +3121,8 @@ lv_obj_t* PitchPlay_create(lv_obj_t* parent, App* app)
 
 void PitchPlay_destroy(lv_obj_t* root)
 {
+    crosspad_gui::Place::clear(place);
+    s_quiet = false;
     if (s_ov == Overlay::Chord) cd_close();
     save_chords();
     if (s_timer) {
