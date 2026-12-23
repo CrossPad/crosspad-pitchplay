@@ -1,7 +1,7 @@
 {
   "name": "Pitch Play",
   "id": "pitchplay",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "One sample or many, played chromatically on the pads and from a MIDI keyboard",
   "category": "music",
   "icon": "pitchplay.png",
@@ -10,10 +10,11 @@
     "esp-idf"
   ],
   "requires": {
-    "crosspad-core": ">=2.27.0,<3.0.0",
-    "crosspad-gui": ">=2.25.0,<3.0.0"
+    "crosspad-core": ">=2.65.0,<3.0.0",
+    "crosspad-gui": ">=2.26.0,<3.0.0"
   },
   "changelog": [
+    "0.17.0: says where in it the CrossPad is (crosspad-gui twin/place.h), so a computer that follows the CrossPad (CrossPad --follow) and comes late, or missed something, goes to the same page, tool and selection. Nothing changes on the CrossPad; needs crosspad-gui 2.26 and crosspad-core 2.65.",
     "0.16.0: its lengths go through crosspad-gui's UI scale (CP_S / cp_unscale), so the PC simulator draws it at its window's own resolution (--hires); it fills an area larger than 320x200; nothing changes at 320x240. Requires gui 2.25.",
     "0.15.1: EDIT's fields keep their own steps (a step of the sample, then FINE) when the encoder speed-up of crosspad-gui 2.16 multiplies a fast turn elsewhere. Requires crosspad-gui 2.16.",
     "0.15.0: \"The card ...\" and EDIT's ADD open crosspad-gui's file explorer, the one the Sampler picks samples with -- folders on the left, what the highlighted one holds on the right -- instead of Pitch Play's own paged list, on the recordings and then in the folder Pitch Play left it in; a zone added comes back to EDIT as it was. Requires crosspad-gui 2.15.",

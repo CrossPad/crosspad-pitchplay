@@ -4,6 +4,7 @@ One sample or many, played chromatically on the pads and from a MIDI keyboard
 
 ## Changelog
 
+- **0.17.0**: `CrossPad --follow` on the computer shows this app where the CrossPad has it, also when it is opened late
 - **0.16.0**: sharp at any window size on the PC simulator (`--hires`)
 - **0.15.1**: EDIT fields keep their own fine steps
 - **0.15.0**: sample picking uses the shared file explorer
