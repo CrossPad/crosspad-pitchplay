@@ -2732,7 +2732,7 @@ void place(crosspad_gui::Place& p)
     p.num(prog.voicing, 0, ch::VoicingCount - 1);
     p.num(prog.count, 1, ch::kMaxChords);
     p.num(prog.selected, 0, ch::kMaxChords - 1);
-    constexpr int kInversions = ch::kMaxNotes, kChords = 12 * ch::QualityCount * kInversions;
+    static constexpr int kInversions = ch::kMaxNotes, kChords = 12 * ch::QualityCount * kInversions;
     for (int i = 0; i < prog.count && i < ch::kMaxChords; i += 2) {      // two in three bytes
         const ch::Chord &a = prog.chords[i], &b = prog.chords[i + 1];
         auto pack = [](const ch::Chord& c) { return (c.root * ch::QualityCount + c.quality) * kInversions + c.inversion; };
