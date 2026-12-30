@@ -44,6 +44,8 @@
   #include "crosspad-gui/app/App.hpp"
 #endif
 
+#include "SaveName.hpp"
+
 #include "crosspad/app/AppRegistrar.hpp"
 #include "crosspad/input/EncoderAccelerator.hpp"
 #include "crosspad/instrument/InstrumentPlayState.hpp"
@@ -1802,6 +1804,14 @@ void name_done_cb(lv_event_t* e)
     crosspad::KitInfo spec = s_spec;
     spec.name = name;
     spec.path = h->libraryRoot() + "/" + name + "/" + crosspad::IInstrumentHost::kFileName;
+    /* Asked once a name: saved again under it, it replaces what is there. */
+    static std::string asked;
+    if (asked != spec.path && pitchplay::name_taken(spec.path, s_spec.path)) {
+        asked = spec.path;
+        show_info("That name is on the card: save again to replace it.");
+        return;
+    }
+    asked.clear();
     if (!h->requestSave(spec)) { show_info("Busy -- try again."); return; }
     s_wait = Wait::Save;
     show_info("Saving ...");
