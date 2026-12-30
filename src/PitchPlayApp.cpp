@@ -44,6 +44,8 @@
   #include "crosspad-gui/app/App.hpp"
 #endif
 
+#include "SaveName.hpp"
+
 #include "crosspad/app/AppRegistrar.hpp"
 #include "crosspad/input/EncoderAccelerator.hpp"
 #include "crosspad/instrument/InstrumentPlayState.hpp"
@@ -179,6 +181,7 @@ crosspad::SubscriptionHandle s_noteOffSub = nullptr;
 /* Kept while the board runs: the app opens on what it last played. */
 crosspad::KitInfo s_spec;
 bool    s_haveSpec = false;
+pitchplay::SaveQuestion s_question;   // SAVE under a name that is taken
 uint8_t s_volume = 80;         // every pad's level, 0..100: zones peak at -1 dBFS, a chord needs room
 bool    s_followRoot = false;  // a sample just picked: its root goes to the middle of the pads
 
@@ -991,6 +994,7 @@ void open_instrument(const std::string& path)
     auto* h = host();
     if (!h) return;
     if (!h->requestOpen(path)) { show_info("Busy -- try again."); return; }
+    s_question.forget();
     s_wait = Wait::Load;
     s_playable.store(false);
     show_info("Opening ...");
@@ -1000,6 +1004,7 @@ void open_instrument(const std::string& path)
 /// file unless @p name says otherwise.
 void open_sample(const std::string& logicalPath, const std::string& name = {})
 {
+    s_question.forget();
     s_spec = crosspad::KitInfo();
     std::string file = base_of(logicalPath);
     if (file.size() > 4) file.resize(file.size() - 4);
@@ -1770,6 +1775,7 @@ void edit_cb(lv_event_t*)
 {
     if (s_ov != Overlay::None) return;
     if (!s_haveSpec) {
+        s_question.forget();
         s_spec = crosspad::KitInfo();
         s_spec.name = "New instrument";
         s_spec.engine = crosspad::KitEngine::Pitched;
@@ -1795,13 +1801,17 @@ void name_done_cb(lv_event_t* e)
     const bool ok = lv_event_get_code(e) == LV_EVENT_READY;
     const std::string name = s_nameArea ? lv_textarea_get_text(s_nameArea) : "";
     close_overlay();
-    if (!ok) return;
+    if (!ok) { s_question.forget(); return; }
     if (!valid_name(name)) { show_info("A name of 1-32 letters, without / \\ : * ? \" < > |"); return; }
     auto* h = host();
     if (!h) return;
     crosspad::KitInfo spec = s_spec;
     spec.name = name;
     spec.path = h->libraryRoot() + "/" + name + "/" + crosspad::IInstrumentHost::kFileName;
+    if (s_question.ask(spec.path, s_spec.path)) {
+        show_info("That name is on the card: save again to replace it.");
+        return;
+    }
     if (!h->requestSave(spec)) { show_info("Busy -- try again."); return; }
     s_wait = Wait::Save;
     show_info("Saving ...");
@@ -2495,6 +2505,7 @@ void cell_cb(lv_event_t* e)
 
 bool back_handler(lv_obj_t*)
 {
+    s_question.forget();
     if (s_ov == Overlay::Edit) { edit_done(); return true; }
     if (s_ov == Overlay::Chord && s_cv.presets && !lv_obj_has_flag(s_cv.presets, LV_OBJ_FLAG_HIDDEN)) {
         cd_presets(false);
@@ -2530,6 +2541,7 @@ void take_host()
         show_info(msg.empty() ? "That did not work." : msg.c_str());
         return;
     }
+    s_question.forget();
     s_spec = h->instrument();
     s_haveSpec = true;
     if (was == Wait::Load) {
@@ -2653,6 +2665,7 @@ bool take_playing()
     if (state != crosspad::IInstrumentHost::State::Ready) return false;
     const crosspad::KitInfo spec = h->instrument();
     if (spec.instrument.zones.empty()) return false;
+    s_question.forget();
     s_spec = spec;
     s_haveSpec = true;
     s_dirty = false;
@@ -3123,6 +3136,7 @@ void PitchPlay_destroy(lv_obj_t* root)
 {
     crosspad_gui::Place::clear(place);
     s_quiet = false;
+    s_question.forget();
     if (s_ov == Overlay::Chord) cd_close();
     save_chords();
     if (s_timer) {

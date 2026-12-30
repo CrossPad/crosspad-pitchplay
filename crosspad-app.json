@@ -1,7 +1,7 @@
 {
   "name": "Pitch Play",
   "id": "pitchplay",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "One sample or many, played chromatically on the pads and from a MIDI keyboard",
   "category": "music",
   "icon": "pitchplay.png",
@@ -14,6 +14,7 @@
     "crosspad-gui": ">=2.26.0,<3.0.0"
   },
   "changelog": [
+    "0.17.1: Saving under another instrument's name asks first: the first save writes nothing and says so, saving again replaces it. It used to replace the other instrument's file without a word.",
     "0.17.0: says where in it the CrossPad is (crosspad-gui twin/place.h), so a computer that follows the CrossPad (CrossPad --follow) and comes late, or missed something, goes to the same page, tool and selection. Nothing changes on the CrossPad; needs crosspad-gui 2.26 and crosspad-core 2.65.",
     "0.16.0: its lengths go through crosspad-gui's UI scale (CP_S / cp_unscale), so the PC simulator draws it at its window's own resolution (--hires); it fills an area larger than 320x200; nothing changes at 320x240. Requires gui 2.25.",
     "0.15.1: EDIT's fields keep their own steps (a step of the sample, then FINE) when the encoder speed-up of crosspad-gui 2.16 multiplies a fast turn elsewhere. Requires crosspad-gui 2.16.",
