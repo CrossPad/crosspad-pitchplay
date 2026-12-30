@@ -54,3 +54,22 @@ TEST_CASE("save as: another instrument's name is taken, one's own and a new one 
     CHECK(pitchplay::name_taken(kNew, ""));
     CHECK_FALSE(pitchplay::name_taken(kKeys, kKeys));
 }
+
+TEST_CASE("save as: another one's name is asked about once, and each time anew", "[save]")
+{
+    Card card;
+    pitchplay::SaveQuestion q;
+    REQUIRE(q.ask(kKeys, ""));
+    SECTION("the same name again is the yes, for one save") {
+        CHECK_FALSE(q.ask(kKeys, ""));
+        CHECK(q.ask(kKeys, ""));
+    }
+    SECTION("cancelled, left, or another instrument: asked again") {
+        q.forget();
+        CHECK(q.ask(kKeys, ""));
+    }
+    SECTION("another name in between: asked again") {
+        CHECK_FALSE(q.ask(kNew, ""));
+        CHECK(q.ask(kKeys, ""));
+    }
+}
