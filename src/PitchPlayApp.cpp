@@ -1809,7 +1809,8 @@ void name_done_cb(lv_event_t* e)
     spec.name = name;
     spec.path = h->libraryRoot() + "/" + name + "/" + crosspad::IInstrumentHost::kFileName;
     if (s_question.ask(spec.path, s_spec.path)) {
-        show_info("That name is on the card: save again to replace it.");
+        // Past show_info(), which keeps a repeated text to itself: a question is shown every time.
+        ui_toast_show("That name is on the card: save again to replace it.", 2500, UI_TOAST_INFO);
         return;
     }
     if (!h->requestSave(spec)) { show_info("Busy -- try again."); return; }
